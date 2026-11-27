@@ -43,6 +43,7 @@
     .ready-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px rgba(66,214,164,.6); }
     .map-wrap { position: relative; flex: 1; min-height: 0; background: #101820; }
     #map { position: absolute; inset: 0; }
+    .navigation-hint { position: absolute; z-index: 2; top: 18px; right: 18px; padding: 9px 12px; color: #c8d3dc; background: rgba(12,19,26,.82); border: 1px solid rgba(255,255,255,.11); border-radius: 10px; box-shadow: 0 7px 24px rgba(0,0,0,.2); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 11px; pointer-events: none; }
     .maplibregl-ctrl-group { background: #101820 !important; border: 1px solid rgba(255,255,255,.14) !important; box-shadow: 0 5px 20px rgba(0,0,0,.25) !important; }
     .maplibregl-ctrl-group button { background-color: #101820 !important; }
     .maplibregl-ctrl button .maplibregl-ctrl-icon { filter: invert(1); }
@@ -92,6 +93,7 @@
       .ready-badge { padding: 7px 8px; gap: 5px; font-size: 9px; }
       .ready-dot { width: 6px; height: 6px; }
       .panel { top: 11px; left: 11px; width: min(330px, calc(100% - 22px)); max-height: min(65%, 510px); padding: 14px; border-radius: 15px; }
+      .navigation-hint { display: none; }
       .section-label { margin-top: 12px; }
       .map-status { bottom: 12px; font-size: 10px; }
     }
@@ -127,6 +129,7 @@
 
     <main class="map-wrap">
       <div id="map" role="application" aria-label="Interactive drone survey map"></div>
+      <div class="navigation-hint" aria-hidden="true">Scroll to zoom · drag to pan</div>
       <section class="panel" aria-label="Survey map tools">
         <div class="panel-heading">
           <div>
@@ -216,7 +219,8 @@
         minZoom: 2,
         maxZoom: 21,
         attributionControl: true,
-        cooperativeGestures: true
+        cooperativeGestures: false,
+        scrollZoom: true
       });
       map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'bottom-right');
       map.doubleClickZoom.disable();
@@ -348,7 +352,7 @@
             });
           } else {
             rasterOverlay = true;
-            map.addSource('drone-survey', { type: 'raster', url: `pmtiles://${pmtilesUrl}`, tileSize: 256, attribution: 'Drone survey map' });
+            map.addSource('drone-survey', { type: 'raster', url: `pmtiles://${pmtilesUrl}`, tileSize: 512, attribution: 'Drone orthomosaic' });
             map.addLayer({ id: 'drone-raster', type: 'raster', source: 'drone-survey', paint: { 'raster-opacity': overlayOpacity } });
           }
 
