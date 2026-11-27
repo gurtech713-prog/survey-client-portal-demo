@@ -194,7 +194,8 @@
       const hideStatus = () => statusEl.classList.add('hidden');
 
       // Put demo_map.pmtiles beside this index.html file. GitHub Pages serves both over HTTPS.
-      const pmtilesUrl = new URL('demo_map.pmtiles', window.location.href).href;
+      // Bump this tag when replacing the archive so stale cached byte ranges are not reused.
+      const pmtilesUrl = new URL('demo_map.pmtiles?v=orthomosaic-20261128', window.location.href).href;
       const protocol = new pmtiles.Protocol();
       maplibregl.addProtocol('pmtiles', protocol.tile);
       const archive = new pmtiles.PMTiles(pmtilesUrl);
