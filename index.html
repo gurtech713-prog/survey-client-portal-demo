@@ -4,7 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5f5f3">
-  <meta name="description" content="Interactive architectural drone survey client portal.">
+  <meta name="description" content="Interactive drone orthomosaic portal — measure Acres, Bigha, Gaj, perimeter, overlay KML layouts, and drop GPS site pins on mobile.">
+
+  <!-- WhatsApp / Open Graph Link Preview -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Interactive Drone Survey Portal — Client Map Delivery">
+  <meta property="og:description" content="Open high-resolution drone orthophotos on mobile. Measure distance, area (Acres, Sq.ft, Gaj, Bigha), perimeter, KML overlays, and GPS site pins.">
+  <meta property="og:url" content="https://gurtech713-prog.github.io/survey-client-portal-demo/">
+  <meta property="og:image" content="https://gurtech713-prog.github.io/survey-client-portal-demo/preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Interactive Drone Survey Portal">
+  <meta name="twitter:description" content="Inspect drone orthophotos, measure Indian land units, and compare KML layouts on mobile.">
+  <meta name="twitter:image" content="https://gurtech713-prog.github.io/survey-client-portal-demo/preview.jpg">
+
   <title>Your Survey Agency — Drone Survey Portal</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,17 +31,18 @@
   <style>
     :root {
       --bg: #f5f5f3;
-      --surface: rgba(255, 255, 255, 0.88);
+      --surface: rgba(255, 255, 255, 0.90);
       --surface-solid: #ffffff;
       --ink: #111111;
       --muted: #6b7280;
       --line: rgba(17, 17, 17, 0.09);
       --line-strong: rgba(17, 17, 17, 0.18);
-      --accent: #111111;
+      --emerald: #10b981;
+      --emerald-dark: #047857;
       --signal: #e11d48;
-      --emerald: #059669;
-      --shadow-sm: 0 4px 20px rgba(0, 0, 0, 0.06);
-      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.12);
+      --amber: #f59e0b;
+      --shadow-sm: 0 4px 20px rgba(0, 0, 0, 0.07);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.14);
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     }
@@ -40,58 +55,131 @@
     }
     button, input, select { font: inherit; }
 
-    /* Full-bleed Map Canvas */
-    #map { position: fixed; inset: 0; width: 100%; height: 100%; }
+    /* Full-bleed Map Canvas & Swipe Compare Layer */
+    #map, #compareMap { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #compareMap {
+      z-index: 2; pointer-events: none; display: none;
+      clip-path: inset(0 0 0 50%);
+    }
+    #compareMap.active { display: block; }
+
+    /* Before/After Swipe Handle (36px invisible touch area, 2px crisp visible line) */
+    .swipe-handle {
+      display: none; position: fixed; z-index: 6; top: 0; bottom: 0; left: 50%;
+      width: 36px; margin-left: -18px;
+      background: transparent;
+      cursor: ew-resize; touch-action: none;
+    }
+    .swipe-handle::before {
+      content: ''; position: absolute; top: 0; bottom: 0; left: 50%;
+      width: 2px; transform: translateX(-50%);
+      background: #ffffff;
+      box-shadow: 0 0 12px rgba(0,0,0,0.5);
+    }
+    .swipe-handle.active { display: block; }
+    .swipe-knob {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--ink); color: #fff; border: 2px solid #fff;
+      display: grid; place-items: center; font-size: 13px; font-weight: 700;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.32); user-select: none;
+    }
+    .swipe-tag {
+      position: fixed; z-index: 6; top: 76px; display: none;
+      padding: 4px 9px; border-radius: 999px;
+      background: rgba(17, 17, 17, 0.84); color: #fff;
+      font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em;
+      pointer-events: none;
+    }
+    .swipe-tag.active { display: block; }
+    .swipe-tag.left { left: 20px; }
+    .swipe-tag.right { right: 20px; }
+
+    /* Edge Side-Length Pill on Map */
+    .edge-label {
+      padding: 3px 7px; border-radius: 6px;
+      background: rgba(17, 17, 17, 0.88); color: #ecfdf5;
+      border: 1px solid rgba(52, 211, 153, 0.65);
+      font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+      white-space: nowrap; pointer-events: none;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
 
     /* Floating Top-Left Brand Card */
     .brand-float {
-      position: fixed; z-index: 10; top: 20px; left: 20px;
-      display: flex; align-items: center; gap: 14px;
-      padding: 10px 16px 10px 12px;
+      position: fixed; z-index: 10; top: 18px; left: 18px;
+      display: flex; align-items: center; gap: 12px;
+      padding: 9px 14px 9px 10px;
       background: var(--surface); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--line); border-radius: 14px;
-      box-shadow: var(--shadow-sm);
+      box-shadow: var(--shadow-sm); min-width: 0;
     }
     .brand-mark {
-      width: 34px; height: 34px; border-radius: 9px;
+      width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px;
       background: var(--ink); color: #fff;
-      display: grid; place-items: center; font-weight: 700; font-size: 13px; letter-spacing: -.03em;
+      display: grid; place-items: center; font-weight: 700; font-size: 12px; letter-spacing: -.03em;
     }
-    .brand-meta { display: flex; flex-direction: column; }
+    .brand-meta { display: flex; flex-direction: column; min-width: 0; }
     .brand-kicker {
-      font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+      font-family: var(--font-mono); font-size: 9px; font-weight: 600;
       letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .brand-title { font-size: 14px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); margin-top: 1px; }
+    .brand-title {
+      font-size: 14px; font-weight: 600; letter-spacing: -.02em; color: var(--ink);
+      margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .brand-divider { width: 1px; height: 24px; background: var(--line); margin: 0 2px; }
     .spec-stack {
       display: flex; flex-direction: column; gap: 2px;
-      font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+      font-family: var(--font-mono); font-size: 10px; color: var(--muted); white-space: nowrap;
     }
     .spec-stack b { color: var(--ink); font-weight: 600; }
 
     /* Floating Top-Right Actions */
     .top-actions {
-      position: fixed; z-index: 10; top: 20px; right: 20px;
-      display: flex; align-items: center; gap: 8px;
+      position: fixed; z-index: 10; top: 18px; right: 18px;
+      display: flex; align-items: center; gap: 7px;
     }
     .pill-btn {
-      height: 38px; padding: 0 14px; display: inline-flex; align-items: center; gap: 7px;
+      height: 38px; padding: 0 13px; display: inline-flex; align-items: center; gap: 6px;
       background: var(--surface); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       color: var(--ink); border: 1px solid var(--line); border-radius: 999px;
-      font-size: 12px; font-weight: 500; cursor: pointer;
-      box-shadow: var(--shadow-sm); transition: all .18s ease;
+      font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+      box-shadow: var(--shadow-sm); transition: all .16s ease;
     }
     .pill-btn:hover { background: var(--surface-solid); border-color: var(--line-strong); transform: translateY(-1px); }
     .pill-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
     .pill-btn.wa-btn { background: #111; color: #fff; border-color: #111; }
     .pill-btn.wa-btn:hover { background: #262626; }
 
-    /* Bottom-Center Floating Dock (Awwwards Style) */
+    /* Active Tool Floating HUD */
+    .active-hud {
+      display: none; position: fixed; z-index: 11; top: 74px; left: 50%; transform: translateX(-50%);
+      align-items: center; gap: 10px; padding: 8px 12px;
+      background: rgba(17, 17, 17, 0.94); color: #fff;
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 14px;
+      box-shadow: var(--shadow-lg); max-width: calc(100vw - 24px);
+    }
+    .active-hud.visible { display: flex; }
+    .hud-info { display: flex; flex-direction: column; min-width: 0; padding-right: 4px; }
+    .hud-label { font-family: var(--font-mono); font-size: 9px; color: #9ca3af; text-transform: uppercase; letter-spacing: .07em; }
+    .hud-value { font-size: 13px; font-weight: 700; color: #34d399; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hud-actions { display: flex; align-items: center; gap: 6px; }
+    .hud-btn {
+      height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08); color: #fff; font-size: 11px; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
+    }
+    .hud-btn:hover { background: rgba(255,255,255,0.18); }
+    .hud-btn.done { background: var(--emerald); color: #052e16; border-color: var(--emerald); }
+    .hud-btn.hidden { display: none; }
+
+    /* Bottom-Center Floating Dock */
     .dock-wrap {
-      position: fixed; z-index: 10; bottom: 24px; left: 50%; transform: translateX(-50%);
-      display: flex; flex-direction: column; align-items: center; gap: 12px;
-      max-width: calc(100% - 24px);
+      position: fixed; z-index: 10; bottom: 22px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      max-width: calc(100% - 20px);
     }
     .dock {
       display: flex; align-items: center; gap: 4px; padding: 5px;
@@ -100,7 +188,7 @@
       box-shadow: var(--shadow-lg);
     }
     .dock-btn {
-      height: 38px; padding: 0 16px; border: 0; border-radius: 999px;
+      height: 38px; padding: 0 15px; border: 0; border-radius: 999px;
       background: transparent; color: var(--muted);
       font-size: 12px; font-weight: 600; letter-spacing: -.01em;
       cursor: pointer; transition: all .16s ease; white-space: nowrap;
@@ -108,10 +196,11 @@
     .dock-btn:hover { color: var(--ink); background: rgba(17, 17, 17, 0.05); }
     .dock-btn.active { background: var(--ink); color: #fff; }
 
-    /* Floating Popover Drawer Above Dock */
+    /* Floating Popover Drawer */
     .drawer {
-      display: none; width: min(360px, calc(100vw - 28px));
-      padding: 18px; background: var(--surface-solid);
+      display: none; width: min(360px, calc(100vw - 24px));
+      max-height: min(62vh, 470px); overflow-y: auto;
+      padding: 16px; background: var(--surface-solid);
       border: 1px solid var(--line); border-radius: 18px;
       box-shadow: var(--shadow-lg); animation: slideUp .18s ease-out;
     }
@@ -122,26 +211,26 @@
     }
     .drawer-head {
       display: flex; justify-content: space-between; align-items: center;
-      padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line);
+      padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line);
     }
     .drawer-title {
-      font-size: 12px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: .08em; color: var(--ink);
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .09em; color: var(--ink);
     }
     .close-x {
       width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line);
       background: transparent; color: var(--muted); cursor: pointer; font-size: 12px;
       display: grid; place-items: center;
     }
-    .close-x:hover { color: var(--ink); background: rgba(0,0,0,.04); }
+    .close-x:hover { color: var(--ink); background: rgba(0,0,0,.05); }
 
     .pane { display: none; }
     .pane.active { display: block; }
 
     /* Form & UI Elements */
     .micro-label {
-      font-family: var(--font-mono); font-size: 10px; font-weight: 500;
-      text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+      font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
       margin: 12px 0 6px;
     }
     .micro-label:first-child { margin-top: 0; }
@@ -155,9 +244,11 @@
     }
     .btn:hover { background: #f3f4f6; }
     .btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn.emerald { background: var(--emerald); color: #052e16; border-color: var(--emerald); }
+    .btn.emerald:hover { background: #059669; color: #fff; }
     .btn.full { width: 100%; margin-top: 8px; }
     .btn.subtle { border-color: var(--line); color: var(--muted); background: #fafafa; }
-    .btn.subtle:hover { color: var(--ink); }
+    .btn.subtle:hover { color: var(--ink); background: #f3f4f6; }
     .btn.hidden { display: none; }
 
     .input, .select {
@@ -167,26 +258,30 @@
     }
     .input:focus, .select:focus { border-color: var(--ink); background: #fff; }
 
-    /* Measurement Readout Card */
+    /* Readout Card */
     .readout {
-      display: none; margin-top: 12px; padding: 14px;
-      background: #f8f8f6; border: 1px solid var(--line); border-radius: 12px;
+      display: none; margin-top: 10px; padding: 13px;
+      background: #f8faf9; border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 12px;
     }
     .readout.visible { display: block; }
     .readout-kicker {
-      font-family: var(--font-mono); font-size: 10px; color: var(--muted);
-      text-transform: uppercase; letter-spacing: .08em;
+      font-family: var(--font-mono); font-size: 10px; color: var(--emerald-dark);
+      text-transform: uppercase; letter-spacing: .08em; font-weight: 600;
     }
     .readout-big {
-      font-size: 22px; font-weight: 700; letter-spacing: -.03em;
+      font-size: 21px; font-weight: 700; letter-spacing: -.03em;
       color: var(--ink); margin-top: 3px;
     }
     .readout-grid {
       display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+      margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line);
       font-family: var(--font-mono); font-size: 11px; color: var(--muted);
     }
     .readout-grid b { color: var(--ink); font-weight: 600; }
+    .readout-full {
+      grid-column: 1 / -1; padding-top: 6px; margin-top: 2px;
+      border-top: 1px dashed var(--line); color: var(--muted);
+    }
 
     .hint { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.45; }
 
@@ -197,7 +292,7 @@
 
     /* Dropzone */
     .dropzone {
-      display: block; padding: 16px 12px; text-align: center; cursor: pointer;
+      display: block; padding: 14px 12px; text-align: center; cursor: pointer;
       border: 1.5px dashed var(--line-strong); border-radius: 12px;
       background: #fafafa; transition: .15s ease;
     }
@@ -205,40 +300,57 @@
     .dropzone b { font-size: 12px; color: var(--ink); }
     .dropzone span { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
     .overlay-chip {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
       margin-top: 10px; padding: 8px 11px; border-radius: 9px;
-      background: #f3f4f6; border: 1px solid var(--line); font-size: 11px; font-family: var(--font-mono);
+      background: #fff1f2; border: 1px solid rgba(225, 29, 72, 0.25);
+      font-size: 11px; font-family: var(--font-mono); color: #881337;
     }
 
     /* Pin List */
-    .pin-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 140px; overflow: auto; }
+    .pin-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow: auto; }
     .pin-row {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
       padding: 8px 11px; border-radius: 9px; background: #f8f8f6;
       border: 1px solid var(--line); font-size: 12px; cursor: pointer;
     }
     .pin-row:hover { background: #efefef; }
-    .del-btn { border: 0; background: none; color: var(--signal); cursor: pointer; font-weight: 700; }
+    .pin-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .del-btn { border: 0; background: none; color: var(--signal); cursor: pointer; font-weight: 700; padding: 2px 5px; }
 
-    /* Bottom-Left Telemetry */
+    /* Bottom-Left Click-to-Copy Telemetry */
     .telemetry {
-      position: fixed; z-index: 5; bottom: 24px; left: 20px;
+      position: fixed; z-index: 8; bottom: 22px; left: 18px;
       padding: 7px 12px; border-radius: 999px;
       background: var(--surface); backdrop-filter: blur(14px);
       border: 1px solid var(--line); box-shadow: var(--shadow-sm);
       font-family: var(--font-mono); font-size: 10px; color: var(--muted);
-      display: flex; align-items: center; gap: 10px; pointer-events: none;
+      display: flex; align-items: center; gap: 8px;
+      cursor: pointer; transition: border-color .15s ease;
     }
-    .telemetry b { color: var(--ink); font-weight: 600; }
+    .telemetry:hover { border-color: var(--line-strong); color: var(--ink); }
+    .telemetry-copy {
+      padding: 2px 6px; border-radius: 999px; background: rgba(17,17,17,0.07);
+      color: var(--ink); font-weight: 600; font-size: 9px;
+    }
 
-    /* Status Pill */
+    /* Status Pill & Toast */
     .status-pill {
-      position: fixed; z-index: 12; top: 82px; left: 50%; transform: translateX(-50%);
+      position: fixed; z-index: 12; top: 76px; left: 50%; transform: translateX(-50%);
       padding: 7px 14px; border-radius: 999px; font-family: var(--font-mono); font-size: 11px;
       background: var(--ink); color: #fff; box-shadow: var(--shadow-sm); pointer-events: none;
     }
     .status-pill.hidden { display: none; }
     .status-pill.error { background: var(--signal); }
+
+    .toast {
+      position: fixed; z-index: 20; bottom: 76px; left: 50%; transform: translateX(-50%) translateY(10px);
+      padding: 8px 14px; border-radius: 999px;
+      background: rgba(17, 17, 17, 0.94); color: #ecfdf5;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+      box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     /* MapLibre Light Minimal Controls */
     .maplibregl-ctrl-group {
@@ -256,63 +368,114 @@
     .maplibregl-popup-content {
       border-radius: 12px !important; padding: 11px 14px !important;
       border: 1px solid var(--line); box-shadow: var(--shadow-lg) !important;
-      font-family: var(--font-sans); font-size: 12px; color: var(--ink);
+      font-family: var(--font-sans); font-size: 12px; color: var(--ink); min-width: 210px;
     }
-    .popup-gmaps {
-      display: inline-block; margin-top: 6px; font-family: var(--font-mono);
-      font-size: 10px; font-weight: 600; color: var(--ink); text-decoration: underline;
+    .popup-coords {
+      display: block; margin-top: 2px; color: var(--muted);
+      font-family: var(--font-mono); font-size: 10px;
+    }
+    .popup-actions {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 9px; padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+    .popup-link {
+      border: 0; background: none; padding: 0;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+      color: var(--ink); text-decoration: underline; cursor: pointer;
+    }
+    .popup-link:hover { color: var(--emerald-dark); }
+
+    /* Mobile Layout */
+    @media (max-width: 720px) {
+      .brand-float {
+        top: 10px; left: 10px; padding: 7px 10px 7px 8px; gap: 8px;
+        max-width: calc(100vw - 178px);
+      }
+      .brand-mark { width: 28px; height: 28px; flex-basis: 28px; font-size: 11px; border-radius: 7px; }
+      .brand-kicker { font-size: 8px; }
+      .brand-title { font-size: 12px; }
+      .brand-divider, .spec-stack { display: none; }
+
+      .top-actions { top: 10px; right: 10px; gap: 5px; }
+      .pill-btn { height: 34px; padding: 0 10px; font-size: 11px; }
+      .pill-btn.hide-sm { display: none; }
+
+      .active-hud { top: 56px; padding: 7px 10px; gap: 8px; }
+      .telemetry { display: none; }
+      .dock-wrap { bottom: 14px; }
+      .dock-btn { padding: 0 12px; font-size: 11px; height: 35px; }
+
+      .maplibregl-ctrl-bottom-right { bottom: 68px !important; right: 6px !important; }
+      .swipe-tag { top: 58px; font-size: 9px; }
+      .swipe-tag.left { left: 10px; }
+      .swipe-tag.right { right: 10px; }
     }
 
-    @media (max-width: 720px) {
-      .brand-float { top: 12px; left: 12px; padding: 8px 12px 8px 10px; gap: 10px; }
-      .brand-divider, .spec-stack { display: none; }
-      .top-actions { top: 12px; right: 12px; gap: 6px; }
-      .pill-btn { height: 34px; padding: 0 11px; font-size: 11px; }
-      .pill-btn.hide-sm { display: none; }
-      .telemetry { display: none; }
-      .dock-wrap { bottom: 16px; }
-      .dock-btn { padding: 0 12px; font-size: 11px; height: 36px; }
-    }
     @media print {
-      .top-actions, .dock-wrap, .status-pill, .maplibregl-ctrl-group { display: none !important; }
+      .top-actions, .dock-wrap, .status-pill, .active-hud, .swipe-handle, .swipe-tag, .toast, .maplibregl-ctrl-group {
+        display: none !important;
+      }
     }
   </style>
 </head>
 <body>
 
   <div id="map" role="application" aria-label="Interactive drone survey map"></div>
+  <div id="compareMap" aria-hidden="true"></div>
+
+  <!-- Before / After Swipe Handle -->
+  <div class="swipe-tag left" id="swipeTagLeft">DRONE SURVEY</div>
+  <div class="swipe-tag right" id="swipeTagRight">BASEMAP</div>
+  <div class="swipe-handle" id="swipeHandle" role="slider" aria-label="Swipe to compare drone map and basemap" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50">
+    <div class="swipe-knob">⇄</div>
+  </div>
 
   <!-- Floating Top-Left Brand -->
   <header class="brand-float">
-    <div class="brand-mark">SA</div>
+    <div class="brand-mark" id="brandMark">SA</div>
     <div class="brand-meta">
-      <span class="brand-kicker">Your Survey Agency</span>
-      <span class="brand-title">Site Orthophoto Portal</span>
+      <span class="brand-kicker" id="brandAgency">Your Survey Agency</span>
+      <span class="brand-title" id="brandSite">Site Orthophoto — Phase 2</span>
     </div>
     <div class="brand-divider"></div>
     <div class="spec-stack">
-      <span>GSD <b>3.0 cm/px</b></span>
-      <span>DATE <b>27 NOV 2026</b></span>
+      <span>GSD <b id="specGsd">3.0 cm/px</b></span>
+      <span>DATE <b id="specDate">—</b></span>
     </div>
   </header>
 
   <!-- Floating Top-Right Actions -->
   <div class="top-actions">
-    <button class="pill-btn" id="tiltBtn" type="button">3D Tilt</button>
-    <button class="pill-btn" id="fitBtn" type="button">Fit Site</button>
+    <button class="pill-btn" id="tiltBtn" type="button">3D</button>
+    <button class="pill-btn" id="fitBtn" type="button">Fit</button>
     <button class="pill-btn hide-sm" id="printBtn" type="button">PDF</button>
     <button class="pill-btn wa-btn" id="shareBtn" type="button">Share</button>
   </div>
 
-  <!-- Status Pill -->
-  <div class="status-pill" id="statusPill">Loading drone orthomosaic…</div>
+  <!-- Slim Floating HUD while Measuring or Dropping Pin -->
+  <div class="active-hud" id="activeHud" aria-live="polite">
+    <div class="hud-info">
+      <span class="hud-label" id="hudLabel">Measuring Area</span>
+      <span class="hud-value" id="hudValue">Tap corners on map</span>
+    </div>
+    <div class="hud-actions">
+      <button class="hud-btn hidden" id="hudUndoBtn" type="button">Undo</button>
+      <button class="hud-btn done hidden" id="hudFinishBtn" type="button">Done</button>
+      <button class="hud-btn" id="hudCancelBtn" type="button">Cancel</button>
+    </div>
+  </div>
 
-  <!-- Bottom-Left Monospace Telemetry -->
-  <div class="telemetry">
+  <!-- Status & Toast -->
+  <div class="status-pill" id="statusPill">Loading drone orthomosaic…</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Bottom-Left Tap-to-Copy Telemetry -->
+  <button class="telemetry" id="telemetryBtn" type="button" title="Click to copy Lat, Lng coordinates">
     <span id="coordsText">LAT — · LNG —</span>
     <span>|</span>
     <span id="zoomText">Z —</span>
-  </div>
+    <span class="telemetry-copy">COPY</span>
+  </button>
 
   <!-- Bottom-Center Floating Dock & Drawer -->
   <div class="dock-wrap">
@@ -328,11 +491,6 @@
           <button class="btn" id="distBtn" type="button">Distance</button>
           <button class="btn" id="areaBtn" type="button">Area</button>
         </div>
-        <div class="grid-2" style="margin-top:8px;">
-          <button class="btn subtle hidden" id="undoBtn" type="button">↶ Undo</button>
-          <button class="btn subtle hidden" id="clearBtn" type="button">Clear</button>
-        </div>
-        <button class="btn active full hidden" id="finishBtn" type="button">Finish Measurement</button>
 
         <div class="micro-label">Indian Regional Unit</div>
         <select class="select" id="unitSelect">
@@ -347,35 +505,44 @@
           <div class="readout-big" id="readoutBig">—</div>
           <div class="readout-grid" id="readoutGrid"></div>
         </div>
-        <button class="btn subtle full hidden" id="exportBtn" type="button">↓ Export GeoJSON (CAD/QGIS)</button>
-        <div class="hint" id="measureHint">Choose Distance or Area, then tap points on the drone map.</div>
+
+        <div class="grid-2" style="margin-top:8px;">
+          <button class="btn subtle hidden" id="clearBtn" type="button">Clear</button>
+          <button class="btn subtle hidden" id="exportBtn" type="button">↓ GeoJSON</button>
+        </div>
+        <div class="hint" id="measureHint">Tap Distance or Area—the panel minimizes so you can tap corners cleanly. Side lengths appear directly on edges.</div>
       </div>
 
       <!-- LAYERS PANE -->
       <div class="pane" id="pane-layers">
+        <div class="micro-label">Before / After Comparison</div>
+        <button class="btn full" id="swipeToggleBtn" type="button" style="margin-top:0;">⇄ Enable Swipe Compare</button>
+
         <div class="micro-label">Base Canvas</div>
         <div class="grid-2">
-          <button class="btn active" id="baseLightBtn" type="button">Minimal Light</button>
-          <button class="btn" id="baseSatBtn" type="button">Satellite</button>
+          <button class="btn active" id="baseSatBtn" type="button">Satellite</button>
+          <button class="btn" id="baseLightBtn" type="button">Minimal Light</button>
         </div>
+
         <div class="micro-label">Drone Map Opacity</div>
         <div class="slider-row">
           <input id="opacitySlider" type="range" min="0" max="100" value="100">
           <span class="slider-val" id="opacityVal">100%</span>
         </div>
-        <div class="hint">Drag to blend the high-resolution drone orthophoto with the base map.</div>
       </div>
 
       <!-- OVERLAY PANE -->
       <div class="pane" id="pane-overlay">
         <div class="micro-label">Planned vs. Actual Layout</div>
+        <button class="btn emerald full" id="sampleOverlayBtn" type="button" style="margin-top:0;margin-bottom:10px;">✦ Load Sample Plot Boundary</button>
+
         <label class="dropzone" for="overlayInput">
           <b>+ Upload KML or GeoJSON</b>
-          <span>Drape plot boundaries or road alignments over the site</span>
+          <span>Supports Polygons, Roads & Boundary Pillars</span>
         </label>
         <input id="overlayInput" type="file" accept=".kml,.geojson,.json" hidden>
         <div id="overlayStatus"></div>
-        <div class="hint">Processed locally in your browser—files are never uploaded to any server.</div>
+        <div class="hint">Processed locally in your browser—files never leave your device.</div>
       </div>
 
       <!-- PINS PANE -->
@@ -384,6 +551,10 @@
         <input class="input" id="pinInput" type="text" placeholder="e.g. Boundary Pillar 4, Stockpile A">
         <button class="btn full" id="addPinBtn" type="button">+ Tap Map to Drop Pin</button>
         <div class="pin-list" id="pinList"></div>
+        <div class="grid-2" style="margin-top:8px;">
+          <button class="btn active hidden" id="waPinsBtn" type="button">WhatsApp Summary</button>
+          <button class="btn subtle hidden" id="clearPinsBtn" type="button">Clear Pins</button>
+        </div>
       </div>
     </div>
 
@@ -399,7 +570,33 @@
     (() => {
       'use strict';
 
+      const urlParams = new URLSearchParams(window.location.search);
+      const todayFormatted = new Date().toLocaleDateString('en-GB', {
+        day: '2-digit', month: 'short', year: 'numeric'
+      }).toUpperCase();
+
+      // Dynamic / URL-Configurable Site Branding (supports ?agency=...&site=...&date=...&gsd=...)
+      const SITE_CONFIG = {
+        agency: (urlParams.get('agency') || 'Your Survey Agency').trim(),
+        site: (urlParams.get('site') || 'Site Orthophoto — Phase 2').trim(),
+        gsd: (urlParams.get('gsd') || '3.0 cm/px').trim(),
+        date: (urlParams.get('date') || todayFormatted).trim()
+      };
+
+      const initials = SITE_CONFIG.agency
+        .split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'SA';
+      document.getElementById('brandMark').textContent = initials;
+      document.getElementById('brandAgency').textContent = SITE_CONFIG.agency;
+      document.getElementById('brandSite').textContent = SITE_CONFIG.site;
+      document.getElementById('specGsd').textContent = SITE_CONFIG.gsd;
+      document.getElementById('specDate').textContent = SITE_CONFIG.date;
+      document.title = `${SITE_CONFIG.agency} — ${SITE_CONFIG.site}`;
+
+      const STORAGE_KEY = `survey_portal_state_${window.location.pathname}`;
       const statusPill = document.getElementById('statusPill');
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+
       const setStatus = (msg, err = false) => {
         statusPill.textContent = msg;
         statusPill.classList.toggle('error', err);
@@ -407,20 +604,50 @@
       };
       const hideStatus = () => statusPill.classList.add('hidden');
 
-      // Dock & Drawer Toggle
+      const showToast = msg => {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      };
+
+      const copyText = async text => {
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(`Copied: ${text}`);
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast(`Copied: ${text}`);
+        }
+      };
+
+      const escapeHtml = str => String(str).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+
+      // Dock & Drawer State
       const drawer = document.getElementById('drawer');
       const drawerTitle = document.getElementById('drawerTitle');
       const dockBtns = document.querySelectorAll('.dock-btn');
       const panes = document.querySelectorAll('.pane');
       let activePane = null;
 
+      const closeDrawer = () => {
+        drawer.classList.remove('open');
+        dockBtns.forEach(b => b.classList.remove('active'));
+        activePane = null;
+      };
+
       const openPane = name => {
-        if (activePane === name) {
-          drawer.classList.remove('open');
-          dockBtns.forEach(b => b.classList.remove('active'));
-          activePane = null;
-          return;
-        }
+        if (activePane === name) { closeDrawer(); return; }
+        if (mode === 'pin' && name !== 'pins') setMode(null, false);
         activePane = name;
         drawerTitle.textContent = name.toUpperCase();
         dockBtns.forEach(b => b.classList.toggle('active', b.dataset.pane === name));
@@ -430,48 +657,62 @@
 
       dockBtns.forEach(btn => btn.addEventListener('click', () => openPane(btn.dataset.pane)));
       document.getElementById('closeDrawerBtn').addEventListener('click', () => {
-        drawer.classList.remove('open');
-        dockBtns.forEach(b => b.classList.remove('active'));
-        activePane = null;
+        if (mode === 'pin') setMode(null, false);
+        closeDrawer();
       });
 
       // PMTiles Setup
-      const pmtilesUrl = new URL('demo_map.pmtiles?v=orthomosaic-20261128', window.location.href).href;
+      const pmtilesUrl = new URL('demo_map.pmtiles?v=orthomosaic-20261129', window.location.href).href;
       const protocol = new pmtiles.Protocol();
       maplibregl.addProtocol('pmtiles', protocol.tile);
       const archive = new pmtiles.PMTiles(pmtilesUrl);
       protocol.add(archive);
 
+      const basemapStyle = {
+        version: 8,
+        sources: {
+          satellite: {
+            type: 'raster',
+            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+            tileSize: 256,
+            attribution: '&copy; Esri World Imagery'
+          },
+          light: {
+            type: 'raster',
+            tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png'],
+            tileSize: 256,
+            attribution: '&copy; OpenStreetMap &copy; CARTO'
+          }
+        },
+        layers: [
+          { id: 'base-sat', type: 'raster', source: 'satellite', layout: { visibility: 'visible' } },
+          { id: 'base-light', type: 'raster', source: 'light', layout: { visibility: 'none' } }
+        ]
+      };
+
+      // Shared View Parameters
+      const sharedLat = parseFloat(urlParams.get('lat'));
+      const sharedLng = parseFloat(urlParams.get('lng'));
+      const sharedZ = parseFloat(urlParams.get('z'));
+      const hasSharedView = Number.isFinite(sharedLat) && Number.isFinite(sharedLng);
+
       const map = new maplibregl.Map({
         container: 'map',
-        style: {
-          version: 8,
-          sources: {
-            light: {
-              type: 'raster',
-              tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png'],
-              tileSize: 256,
-              attribution: '&copy; OpenStreetMap &copy; CARTO'
-            },
-            satellite: {
-              type: 'raster',
-              tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-              tileSize: 256,
-              attribution: '&copy; Esri World Imagery'
-            }
-          },
-          layers: [
-            { id: 'base-light', type: 'raster', source: 'light', layout: { visibility: 'visible' } },
-            { id: 'base-sat', type: 'raster', source: 'satellite', layout: { visibility: 'none' } }
-          ]
-        },
-        center: [80.9462, 26.8467],
-        zoom: 5,
+        style: JSON.parse(JSON.stringify(basemapStyle)),
+        center: hasSharedView ? [sharedLng, sharedLat] : [80.9462, 26.8467],
+        zoom: Number.isFinite(sharedZ) ? sharedZ : 5,
         minZoom: 2,
-        maxZoom: 21
+        maxZoom: 21,
+        preserveDrawingBuffer: true
       });
 
+      // Navigation + Live GPS "My Location" + Metric Scale
       map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+      map.addControl(new maplibregl.GeolocateControl({
+        positionOptions: { enableHighAccuracy: true },
+        trackUserLocation: true,
+        showUserHeading: true
+      }), 'bottom-right');
       map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-right');
       map.doubleClickZoom.disable();
 
@@ -481,31 +722,55 @@
       let points = [];
       let finished = false;
       let rasterOverlay = false;
+      let vectorOverlayIds = [];
       let overlayOpacity = 1.0;
       let is3D = false;
+      let activeBasemap = 'sat';
+      let lastCoords = hasSharedView ? [sharedLng, sharedLat] : [80.9462, 26.8467];
       const pins = [];
+      const edgeLabelMarkers = [];
 
-      // Elements
+      // Swipe Compare State
+      let compareMap = null;
+      let swipeActive = false;
+      let swipePct = 50;
+      const compareEl = document.getElementById('compareMap');
+      const swipeHandle = document.getElementById('swipeHandle');
+      const swipeTagLeft = document.getElementById('swipeTagLeft');
+      const swipeTagRight = document.getElementById('swipeTagRight');
+      const swipeToggleBtn = document.getElementById('swipeToggleBtn');
+
+      // DOM Elements
       const distBtn = document.getElementById('distBtn');
       const areaBtn = document.getElementById('areaBtn');
-      const undoBtn = document.getElementById('undoBtn');
       const clearBtn = document.getElementById('clearBtn');
-      const finishBtn = document.getElementById('finishBtn');
       const exportBtn = document.getElementById('exportBtn');
       const unitSelect = document.getElementById('unitSelect');
       const readout = document.getElementById('readout');
       const readoutKicker = document.getElementById('readoutKicker');
       const readoutBig = document.getElementById('readoutBig');
       const readoutGrid = document.getElementById('readoutGrid');
-      const measureHint = document.getElementById('measureHint');
       const addPinBtn = document.getElementById('addPinBtn');
       const pinInput = document.getElementById('pinInput');
       const pinList = document.getElementById('pinList');
+      const waPinsBtn = document.getElementById('waPinsBtn');
+      const clearPinsBtn = document.getElementById('clearPinsBtn');
       const coordsText = document.getElementById('coordsText');
       const zoomText = document.getElementById('zoomText');
+      const telemetryBtn = document.getElementById('telemetryBtn');
       const tiltBtn = document.getElementById('tiltBtn');
+      const overlayInput = document.getElementById('overlayInput');
+      const overlayStatus = document.getElementById('overlayStatus');
 
-      // Math
+      // Active HUD Elements
+      const activeHud = document.getElementById('activeHud');
+      const hudLabel = document.getElementById('hudLabel');
+      const hudValue = document.getElementById('hudValue');
+      const hudUndoBtn = document.getElementById('hudUndoBtn');
+      const hudFinishBtn = document.getElementById('hudFinishBtn');
+      const hudCancelBtn = document.getElementById('hudCancelBtn');
+
+      // Math Helpers
       const fmt = (n, d = 2) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: d }).format(n);
       const toRad = d => d * Math.PI / 180;
       const distM = (a, b) => {
@@ -524,6 +789,13 @@
         }
         return Math.abs(sum * R * R / 2);
       };
+      const perimeterM = ring => {
+        let total = 0;
+        for (let i = 0; i < ring.length; i++) {
+          total += distM(ring[i], ring[(i + 1) % ring.length]);
+        }
+        return total;
+      };
       const regionalUnit = m2 => {
         const u = unitSelect.value;
         if (u === 'guntha') return `${fmt(m2 / 101.1714, 2)} Guntha`;
@@ -532,101 +804,276 @@
         return `${fmt(m2 / 2529.285264, 2)} Bigha (UP)`;
       };
 
-      const setMode = next => {
+      // Edge Side-Length Labels Directly on Map
+      const renderEdgeLabels = () => {
+        while (edgeLabelMarkers.length) edgeLabelMarkers.pop().remove();
+        if (points.length < 2 || (mode !== 'distance' && mode !== 'area')) return;
+
+        const segments = [];
+        for (let i = 0; i < points.length - 1; i++) {
+          segments.push([points[i], points[i + 1]]);
+        }
+        if (mode === 'area' && points.length >= 3) {
+          segments.push([points[points.length - 1], points[0]]);
+        }
+
+        segments.forEach(([a, b]) => {
+          const d = distM(a, b);
+          if (d < 0.2) return;
+          const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          const el = document.createElement('div');
+          el.className = 'edge-label';
+          el.textContent = `${fmt(d, 1)} m · ${fmt(d * 3.28084, 0)} ft`;
+          const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+            .setLngLat(mid)
+            .addTo(map);
+          edgeLabelMarkers.push(marker);
+        });
+      };
+
+      // Local Persistence
+      const saveState = () => {
+        try {
+          const payload = {
+            unit: unitSelect.value,
+            measure: { mode: mode === 'pin' ? null : mode, points, finished },
+            pins: pins.map(p => ({ label: p.label, lngLat: p.lngLat }))
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch {}
+      };
+
+      const loadState = () => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const data = JSON.parse(raw);
+          if (data.unit) unitSelect.value = data.unit;
+          if (Array.isArray(data.pins)) {
+            data.pins.forEach(p => {
+              if (Array.isArray(p.lngLat) && p.lngLat.length === 2) createPin(p.label, p.lngLat, false);
+            });
+            renderPins();
+          }
+          if (data.measure && Array.isArray(data.measure.points) && data.measure.points.length) {
+            mode = data.measure.mode;
+            points = data.measure.points;
+            finished = true;
+            updateMeasure(false);
+          }
+        } catch {}
+      };
+
+      // Mode & HUD Control
+      const setMode = (next, autoHideDrawer = true) => {
         mode = next;
         finished = false;
-        if (mode !== 'pin') points = [];
+        if (mode !== 'pin' && next !== null) points = [];
+        if (next === null) points = [];
+
         distBtn.classList.toggle('active', mode === 'distance');
         areaBtn.classList.toggle('active', mode === 'area');
         addPinBtn.classList.toggle('active', mode === 'pin');
         map.getCanvas().style.cursor = mode ? 'crosshair' : '';
-        measureHint.textContent = mode === 'distance'
-          ? 'Tap points along the route, then tap Finish.'
-          : mode === 'area'
-            ? 'Tap 3+ corners on the map, then tap Finish.'
-            : 'Choose Distance or Area, then tap points on the drone map.';
+
+        if (mode && autoHideDrawer) closeDrawer();
+        updateHud();
         updateMeasure();
       };
 
-      const buildGeoJSON = () => {
+      const updateHud = () => {
+        if (!mode || finished) {
+          activeHud.classList.remove('visible');
+          return;
+        }
+        activeHud.classList.add('visible');
+        if (mode === 'pin') {
+          hudLabel.textContent = 'Drop Site Pin';
+          hudValue.textContent = 'Tap exact location on map';
+          hudUndoBtn.classList.add('hidden');
+          hudFinishBtn.classList.add('hidden');
+        } else if (mode === 'distance') {
+          hudLabel.textContent = 'Measuring Distance';
+          let total = 0;
+          for (let i = 1; i < points.length; i++) total += distM(points[i - 1], points[i]);
+          hudValue.textContent = points.length >= 2 ? `${fmt(total)} m (${fmt(total * 3.28084, 0)} ft)` : `Tap points (${points.length})`;
+          hudUndoBtn.classList.toggle('hidden', points.length === 0);
+          hudFinishBtn.classList.toggle('hidden', points.length < 2);
+        } else if (mode === 'area') {
+          hudLabel.textContent = 'Measuring Area';
+          if (points.length >= 3) {
+            const m2 = areaM2(points);
+            const perim = perimeterM(points);
+            hudValue.textContent = `${fmt(m2 / 4046.8564224, 3)} Ac · Perim ${fmt(perim, 0)} m`;
+          } else {
+            hudValue.textContent = `Tap ${3 - points.length} more corner(s)`;
+          }
+          hudUndoBtn.classList.toggle('hidden', points.length === 0);
+          hudFinishBtn.classList.toggle('hidden', points.length < 3);
+        }
+      };
+
+      const buildGeoJSON = (includePins = false) => {
         const features = [];
-        if (points.length >= 2) features.push({ type: 'Feature', properties: { type: mode }, geometry: { type: 'LineString', coordinates: points } });
-        if (mode === 'area' && points.length >= 3) features.push({ type: 'Feature', properties: { type: 'area' }, geometry: { type: 'Polygon', coordinates: [[...points, points[0]]] } });
-        points.forEach((p, i) => features.push({ type: 'Feature', properties: { pt: i + 1 }, geometry: { type: 'Point', coordinates: p } }));
+        if (mode === 'distance' && points.length >= 2) {
+          let total = 0;
+          for (let i = 1; i < points.length; i++) total += distM(points[i - 1], points[i]);
+          features.push({
+            type: 'Feature',
+            properties: { type: 'distance', metres: Number(total.toFixed(2)), feet: Number((total * 3.28084).toFixed(2)) },
+            geometry: { type: 'LineString', coordinates: points }
+          });
+        } else if (mode === 'area' && points.length >= 3) {
+          const m2 = areaM2(points);
+          const perim = perimeterM(points);
+          features.push({
+            type: 'Feature',
+            properties: {
+              type: 'area',
+              sq_metres: Number(m2.toFixed(2)),
+              acres: Number((m2 / 4046.8564224).toFixed(4)),
+              sq_feet: Number((m2 * 10.7639104).toFixed(1)),
+              regional: regionalUnit(m2),
+              perimeter_metres: Number(perim.toFixed(2)),
+              perimeter_feet: Number((perim * 3.28084).toFixed(1))
+            },
+            geometry: { type: 'Polygon', coordinates: [[...points, points[0]]] }
+          });
+        } else if (points.length >= 2) {
+          features.push({ type: 'Feature', properties: { type: 'line' }, geometry: { type: 'LineString', coordinates: points } });
+        }
+
+        points.forEach((p, i) => features.push({ type: 'Feature', properties: { vertex: i + 1 }, geometry: { type: 'Point', coordinates: p } }));
+
+        if (includePins) {
+          pins.forEach(p => features.push({
+            type: 'Feature',
+            properties: { type: 'site_pin', label: p.label },
+            geometry: { type: 'Point', coordinates: p.lngLat }
+          }));
+        }
         return { type: 'FeatureCollection', features };
       };
 
-      const updateMeasure = () => {
+      const updateMeasure = (shouldSave = true) => {
         const src = map.getSource('measurement');
-        if (!src) return;
-        src.setData(buildGeoJSON());
+        if (src) src.setData(buildGeoJSON(false));
+        renderEdgeLabels();
 
         const hasPts = points.length > 0;
         const valid = (mode === 'distance' && points.length >= 2) || (mode === 'area' && points.length >= 3);
-        undoBtn.classList.toggle('hidden', !hasPts || finished);
         clearBtn.classList.toggle('hidden', !hasPts);
-        finishBtn.classList.toggle('hidden', finished || !valid);
-        exportBtn.classList.toggle('hidden', !valid);
+        exportBtn.classList.toggle('hidden', !valid && pins.length === 0);
 
         if (!hasPts || (mode !== 'distance' && mode !== 'area')) {
           readout.classList.remove('visible');
-          return;
-        }
-        readout.classList.add('visible');
-
-        if (mode === 'distance') {
-          let total = 0;
-          for (let i = 1; i < points.length; i++) total += distM(points[i - 1], points[i]);
-          readoutKicker.textContent = finished ? 'Final Distance' : 'Distance';
-          readoutBig.textContent = `${fmt(total)} m`;
-          readoutGrid.innerHTML = `<div><b>${fmt(total * 3.28084)}</b> ft</div><div><b>${fmt(total / 1000, 3)}</b> km</div>`;
-        } else if (points.length >= 3) {
-          const m2 = areaM2(points);
-          const acres = m2 / 4046.8564224;
-          const sqft = m2 * 10.7639104;
-          readoutKicker.textContent = finished ? 'Final Area' : 'Area';
-          readoutBig.textContent = `${fmt(acres, 3)} Acres`;
-          readoutGrid.innerHTML = `
-            <div><b>${fmt(m2, 1)}</b> m²</div>
-            <div><b>${fmt(sqft, 0)}</b> sq.ft</div>
-            <div><b>${fmt(sqft / 9, 1)}</b> Gaj</div>
-            <div><b>${regionalUnit(m2)}</b></div>
-          `;
         } else {
-          readoutKicker.textContent = 'Area';
-          readoutBig.textContent = 'Add corners';
-          readoutGrid.innerHTML = `<div>${points.length} / 3 minimum</div>`;
+          readout.classList.add('visible');
+          if (mode === 'distance') {
+            let total = 0;
+            for (let i = 1; i < points.length; i++) total += distM(points[i - 1], points[i]);
+            readoutKicker.textContent = finished ? 'Final Distance' : 'Distance';
+            readoutBig.textContent = `${fmt(total)} m`;
+            readoutGrid.innerHTML = `<div><b>${fmt(total * 3.28084)}</b> ft</div><div><b>${fmt(total / 1000, 3)}</b> km</div>`;
+          } else if (points.length >= 3) {
+            const m2 = areaM2(points);
+            const perim = perimeterM(points);
+            const acres = m2 / 4046.8564224;
+            const sqft = m2 * 10.7639104;
+            readoutKicker.textContent = finished ? 'Final Area & Perimeter' : 'Area & Perimeter';
+            readoutBig.textContent = `${fmt(acres, 3)} Acres`;
+            readoutGrid.innerHTML = `
+              <div><b>${fmt(m2, 1)}</b> m²</div>
+              <div><b>${fmt(sqft, 0)}</b> sq.ft</div>
+              <div><b>${fmt(sqft / 9, 1)}</b> Gaj</div>
+              <div><b>${regionalUnit(m2)}</b></div>
+              <div class="readout-full">Perimeter: <b>${fmt(perim, 1)} m</b> (${fmt(perim * 3.28084, 0)} ft)</div>
+            `;
+          } else {
+            readoutKicker.textContent = 'Area';
+            readoutBig.textContent = 'Add corners';
+            readoutGrid.innerHTML = `<div>${points.length} / 3 minimum</div>`;
+          }
         }
+        updateHud();
+        if (shouldSave) saveState();
       };
 
-      const parseKML = text => {
-        const xml = new DOMParser().parseFromString(text, 'text/xml');
-        const features = [];
-        const parseCoords = str => str.trim().split(/\s+/).map(c => c.split(',').slice(0, 2).map(Number)).filter(c => c.length === 2 && !isNaN(c[0]));
-        xml.querySelectorAll('Placemark').forEach(pm => {
-          pm.querySelectorAll('Polygon coordinates').forEach(c => {
-            const ring = parseCoords(c.textContent);
-            if (ring.length >= 3) features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } });
-          });
-          pm.querySelectorAll('LineString coordinates').forEach(c => {
-            const line = parseCoords(c.textContent);
-            if (line.length >= 2) features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } });
-          });
-        });
-        return { type: 'FeatureCollection', features };
+      // Share URL helper (exact lat/lng/zoom)
+      const buildShareUrl = (lat, lng, z) => {
+        const u = new URL(window.location.href);
+        u.searchParams.set('lat', lat.toFixed(6));
+        u.searchParams.set('lng', lng.toFixed(6));
+        u.searchParams.set('z', z.toFixed(1));
+        return u.toString();
+      };
+
+      // Pins (DOM-built popup: XSS-safe + Copy Coords + Google Maps + WhatsApp Pin)
+      const createPin = (rawLabel, lngLat, openPopup = true) => {
+        const label = (rawLabel || '').trim() || `Site Pin #${pins.length + 1}`;
+        const lat = lngLat[1], lng = lngLat[0];
+        const coordString = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        const gmaps = `https://www.google.com/maps?q=${lat},${lng}`;
+        const waPinUrl = `https://wa.me/?text=${encodeURIComponent(`Site Note "${label}" (${coordString}): ${buildShareUrl(lat, lng, 19)}`)}`;
+
+        const wrap = document.createElement('div');
+        const titleEl = document.createElement('b');
+        titleEl.textContent = label;
+        const coordsEl = document.createElement('span');
+        coordsEl.className = 'popup-coords';
+        coordsEl.textContent = coordString;
+
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'popup-actions';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'popup-link';
+        copyBtn.textContent = 'Copy Coords';
+        copyBtn.addEventListener('click', () => copyText(coordString));
+
+        const mapsLink = document.createElement('a');
+        mapsLink.className = 'popup-link';
+        mapsLink.href = gmaps;
+        mapsLink.target = '_blank';
+        mapsLink.rel = 'noopener';
+        mapsLink.textContent = 'Maps ↗';
+
+        const waLink = document.createElement('a');
+        waLink.className = 'popup-link';
+        waLink.href = waPinUrl;
+        waLink.target = '_blank';
+        waLink.rel = 'noopener';
+        waLink.textContent = 'WhatsApp ↗';
+
+        actionsEl.append(copyBtn, mapsLink, waLink);
+        wrap.append(titleEl, coordsEl, actionsEl);
+
+        const popup = new maplibregl.Popup({ offset: 25 }).setDOMContent(wrap);
+        const marker = new maplibregl.Marker({ color: '#e11d48' }).setLngLat(lngLat).setPopup(popup).addTo(map);
+        if (openPopup) marker.togglePopup();
+        pins.push({ label, lngLat, marker });
       };
 
       const renderPins = () => {
         pinList.innerHTML = '';
+        const hasPins = pins.length > 0;
+        clearPinsBtn.classList.toggle('hidden', !hasPins);
+        waPinsBtn.classList.toggle('hidden', !hasPins);
+        exportBtn.classList.toggle('hidden', !hasPins && points.length < 2);
         pins.forEach((p, idx) => {
           const row = document.createElement('div');
           row.className = 'pin-row';
-          row.innerHTML = `<span>${p.label}</span><button class="del-btn">✕</button>`;
+          row.innerHTML = `<span class="pin-name">📍 ${escapeHtml(p.label)}</span><button class="del-btn" type="button" title="Remove">✕</button>`;
           row.addEventListener('click', e => {
             if (e.target.classList.contains('del-btn')) {
-              p.marker.remove(); pins.splice(idx, 1); renderPins();
+              p.marker.remove();
+              pins.splice(idx, 1);
+              renderPins();
+              saveState();
             } else {
-              map.flyTo({ center: p.lngLat, zoom: Math.max(map.getZoom(), 17) });
+              closeDrawer();
+              map.flyTo({ center: p.lngLat, zoom: Math.max(map.getZoom(), 18) });
               p.marker.togglePopup();
             }
           });
@@ -634,122 +1081,330 @@
         });
       };
 
-      map.on('load', async () => {
-        // KML/GeoJSON Overlay
-        map.addSource('user-overlay', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-        map.addLayer({ id: 'overlay-fill', type: 'fill', source: 'user-overlay', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#e11d48', 'fill-opacity': 0.14 } });
-        map.addLayer({ id: 'overlay-line', type: 'line', source: 'user-overlay', paint: { 'line-color': '#e11d48', 'line-width': 2.5 } });
+      // WhatsApp Summary for All Pins
+      waPinsBtn.addEventListener('click', () => {
+        if (!pins.length) return;
+        const lines = [`*${SITE_CONFIG.site} — Site Notes (${SITE_CONFIG.agency})*`, ''];
+        pins.forEach((p, i) => {
+          const lat = p.lngLat[1].toFixed(6), lng = p.lngLat[0].toFixed(6);
+          lines.push(`${i + 1}. *${p.label}*`);
+          lines.push(`   Coords: ${lat}, ${lng}`);
+          lines.push(`   Maps: https://www.google.com/maps?q=${lat},${lng}`);
+        });
+        lines.push('', `Portal: ${window.location.href}`);
+        window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener,noreferrer');
+      });
 
-        // Measurement Layers (always top)
+      // KML Parser (Polygon, LineString, Point) + Bounds
+      const parseKML = text => {
+        const xml = new DOMParser().parseFromString(text, 'text/xml');
+        const features = [];
+        const parseCoords = str => str.trim().split(/\s+/).map(c => c.split(',').slice(0, 2).map(Number)).filter(c => c.length === 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]));
+        xml.querySelectorAll('Placemark').forEach(pm => {
+          const name = pm.querySelector('name')?.textContent || 'Overlay Feature';
+          pm.querySelectorAll('Polygon coordinates').forEach(c => {
+            const ring = parseCoords(c.textContent);
+            if (ring.length >= 3) features.push({ type: 'Feature', properties: { name }, geometry: { type: 'Polygon', coordinates: [ring] } });
+          });
+          pm.querySelectorAll('LineString coordinates').forEach(c => {
+            const line = parseCoords(c.textContent);
+            if (line.length >= 2) features.push({ type: 'Feature', properties: { name }, geometry: { type: 'LineString', coordinates: line } });
+          });
+          pm.querySelectorAll('Point coordinates').forEach(c => {
+            const pt = parseCoords(c.textContent)[0];
+            if (pt) features.push({ type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates: pt } });
+          });
+        });
+        return { type: 'FeatureCollection', features };
+      };
+
+      const computeGeoJSONBounds = geojson => {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const scan = coords => {
+          if (typeof coords[0] === 'number') {
+            minX = Math.min(minX, coords[0]); maxX = Math.max(maxX, coords[0]);
+            minY = Math.min(minY, coords[1]); maxY = Math.max(maxY, coords[1]);
+          } else if (Array.isArray(coords)) {
+            coords.forEach(scan);
+          }
+        };
+        (geojson.features || []).forEach(f => f.geometry && scan(f.geometry.coordinates));
+        return Number.isFinite(minX) ? [[minX, minY], [maxX, maxY]] : null;
+      };
+
+      const applyOverlayGeoJSON = (geojson, labelName) => {
+        const count = Array.isArray(geojson.features) ? geojson.features.length : 0;
+        if (!count) throw new Error('No map features found in file.');
+        map.getSource('user-overlay').setData(geojson);
+        const bounds = computeGeoJSONBounds(geojson);
+        if (bounds) map.fitBounds(bounds, { padding: 70, maxZoom: 18, duration: 700 });
+        overlayStatus.innerHTML = `<div class="overlay-chip"><span>${escapeHtml(labelName)} (${count})</span><button class="del-btn" id="rmOverlay" type="button">✕</button></div>`;
+        document.getElementById('rmOverlay').onclick = () => {
+          map.getSource('user-overlay').setData({ type: 'FeatureCollection', features: [] });
+          overlayStatus.innerHTML = '';
+          overlayInput.value = '';
+        };
+      };
+
+      // Swipe Compare Logic
+      const setSwipePosition = pct => {
+        swipePct = Math.max(5, Math.min(95, pct));
+        compareEl.style.clipPath = `inset(0 0 0 ${swipePct}%)`;
+        swipeHandle.style.left = `${swipePct}%`;
+        swipeHandle.setAttribute('aria-valuenow', Math.round(swipePct));
+      };
+
+      const syncCompareMap = () => {
+        if (!compareMap || !swipeActive) return;
+        compareMap.jumpTo({
+          center: map.getCenter(),
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+          pitch: map.getPitch()
+        });
+      };
+
+      const toggleSwipe = () => {
+        swipeActive = !swipeActive;
+        swipeToggleBtn.classList.toggle('active', swipeActive);
+        swipeToggleBtn.textContent = swipeActive ? '✕ Disable Swipe Compare' : '⇄ Enable Swipe Compare';
+        compareEl.classList.toggle('active', swipeActive);
+        swipeHandle.classList.toggle('active', swipeActive);
+        swipeTagLeft.classList.toggle('active', swipeActive);
+        swipeTagRight.classList.toggle('active', swipeActive);
+
+        if (swipeActive) {
+          if (!compareMap) {
+            const cStyle = JSON.parse(JSON.stringify(basemapStyle));
+            cStyle.layers[0].layout.visibility = activeBasemap === 'sat' ? 'visible' : 'none';
+            cStyle.layers[1].layout.visibility = activeBasemap === 'light' ? 'visible' : 'none';
+            compareMap = new maplibregl.Map({
+              container: 'compareMap',
+              style: cStyle,
+              center: map.getCenter(),
+              zoom: map.getZoom(),
+              bearing: map.getBearing(),
+              pitch: map.getPitch(),
+              interactive: false,
+              attributionControl: false
+            });
+          } else {
+            compareMap.resize();
+            syncCompareMap();
+          }
+          setSwipePosition(50);
+          closeDrawer();
+        }
+      };
+
+      swipeToggleBtn.addEventListener('click', toggleSwipe);
+      map.on('move', () => {
+        syncCompareMap();
+        const c = map.getCenter();
+        lastCoords = [c.lng, c.lat];
+      });
+
+      let draggingSwipe = false;
+      swipeHandle.addEventListener('pointerdown', e => {
+        draggingSwipe = true;
+        swipeHandle.setPointerCapture(e.pointerId);
+      });
+      window.addEventListener('pointermove', e => {
+        if (!draggingSwipe) return;
+        setSwipePosition((e.clientX / window.innerWidth) * 100);
+      });
+      window.addEventListener('pointerup', () => { draggingSwipe = false; });
+
+      // Map Load
+      map.on('load', async () => {
+        // KML / GeoJSON Overlay Layers
+        map.addSource('user-overlay', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({ id: 'overlay-fill', type: 'fill', source: 'user-overlay', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.16 } });
+        map.addLayer({ id: 'overlay-line-casing', type: 'line', source: 'user-overlay', paint: { 'line-color': '#000000', 'line-width': 4.5, 'line-opacity': 0.5 } });
+        map.addLayer({ id: 'overlay-line', type: 'line', source: 'user-overlay', paint: { 'line-color': '#f59e0b', 'line-width': 2.5 } });
+        map.addLayer({ id: 'overlay-pts', type: 'circle', source: 'user-overlay', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5.5, 'circle-color': '#f59e0b', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+
+        // High-Contrast Measurement Layers
         map.addSource('measurement', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-        map.addLayer({ id: 'measure-fill', type: 'fill', source: 'measurement', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#111111', 'fill-opacity': 0.18 } });
-        map.addLayer({ id: 'measure-line', type: 'line', source: 'measurement', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#111111', 'line-width': 2.5 } });
-        map.addLayer({ id: 'measure-pts', type: 'circle', source: 'measurement', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#111111', 'circle-stroke-width': 2.5 } });
+        map.addLayer({ id: 'measure-fill', type: 'fill', source: 'measurement', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#10b981', 'fill-opacity': 0.24 } });
+        map.addLayer({ id: 'measure-line-casing', type: 'line', source: 'measurement', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#022c22', 'line-width': 5.5, 'line-opacity': 0.85 } });
+        map.addLayer({ id: 'measure-line', type: 'line', source: 'measurement', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#34d399', 'line-width': 3 } });
+        map.addLayer({ id: 'measure-pts', type: 'circle', source: 'measurement', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-color': '#059669', 'circle-stroke-width': 3 } });
 
         try {
           const header = await archive.getHeader();
+          const metadata = await archive.getMetadata().catch(() => ({}));
+          const isVector = header.tileType === 1 || header.tileType === 'MVT';
           rasterOverlay = [2, 3, 4, 5, 'PNG', 'JPEG', 'WEBP', 'AVIF'].includes(header.tileType);
+
           if (rasterOverlay) {
-            map.addSource('drone-survey', { type: 'raster', url: `pmtiles://${pmtilesUrl}`, tileSize: 512 });
+            // Sharp 256px default (or archive metadata tileSize) instead of hardcoded 512
+            const tileSize = Number(metadata.tileSize) || 256;
+            map.addSource('drone-survey', { type: 'raster', url: `pmtiles://${pmtilesUrl}`, tileSize });
             map.addLayer({ id: 'drone-raster', type: 'raster', source: 'drone-survey', paint: { 'raster-opacity': overlayOpacity } }, 'overlay-fill');
+          } else if (isVector) {
+            map.addSource('drone-survey', { type: 'vector', url: `pmtiles://${pmtilesUrl}` });
+            const layers = Array.isArray(metadata.vector_layers) ? metadata.vector_layers : [];
+            layers.forEach((l, i) => {
+              const id = `drone-vec-${i}`;
+              map.addLayer({ id, type: 'fill', source: 'drone-survey', 'source-layer': l.id, paint: { 'fill-color': '#10b981', 'fill-opacity': 0.5 } }, 'overlay-fill');
+              vectorOverlayIds.push(id);
+            });
+          } else {
+            throw new Error(`Unsupported PMTiles tile type (${header.tileType}).`);
           }
+
           if (Number.isFinite(header.minLon) && header.minLon !== header.maxLon) {
             siteBounds = [[header.minLon, header.minLat], [header.maxLon, header.maxLat]];
-            map.fitBounds(siteBounds, { padding: 70, maxZoom: 18, duration: 900 });
-          } else if (Number.isFinite(header.centerLon)) {
+            if (!hasSharedView) map.fitBounds(siteBounds, { padding: 65, maxZoom: 18, duration: 850 });
+          } else if (Number.isFinite(header.centerLon) && !hasSharedView) {
             map.flyTo({ center: [header.centerLon, header.centerLat], zoom: Math.min(header.centerZoom || 16, 18) });
           }
+
+          const c = map.getCenter();
+          lastCoords = [c.lng, c.lat];
+          coordsText.textContent = `LAT ${c.lat.toFixed(5)} · LNG ${c.lng.toFixed(5)}`;
           zoomText.textContent = `Z ${map.getZoom().toFixed(1)}`;
+          loadState();
           hideStatus();
         } catch (err) {
-          setStatus(`Error: ${err.message}`, true);
+          setStatus(`Error loading drone map: ${err.message}`, true);
         }
       });
 
-      map.on('mousemove', e => { coordsText.textContent = `LAT ${e.lngLat.lat.toFixed(5)} · LNG ${e.lngLat.lng.toFixed(5)}`; });
+      map.on('mousemove', e => {
+        lastCoords = [e.lngLat.lng, e.lngLat.lat];
+        coordsText.textContent = `LAT ${e.lngLat.lat.toFixed(5)} · LNG ${e.lngLat.lng.toFixed(5)}`;
+      });
       map.on('zoom', () => { zoomText.textContent = `Z ${map.getZoom().toFixed(1)}`; });
 
+      telemetryBtn.addEventListener('click', () => {
+        const c = map.getCenter();
+        copyText(`${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`);
+      });
+
+      // Map Click Handler
       map.on('click', e => {
         if (!mode || finished) return;
         if (mode === 'pin') {
-          const label = pinInput.value.trim() || `Site Pin #${pins.length + 1}`;
-          const lngLat = [e.lngLat.lng, e.lngLat.lat];
-          const gmaps = `https://www.google.com/maps?q=${e.lngLat.lat},${e.lngLat.lng}`;
-          const popup = new maplibregl.Popup({ offset: 25 }).setHTML(
-            `<b>${label}</b><br><span style="color:#6b7280;font-family:monospace;font-size:10px;">${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}</span><br><a class="popup-gmaps" href="${gmaps}" target="_blank" rel="noopener">OPEN IN GOOGLE MAPS ↗</a>`
-          );
-          const marker = new maplibregl.Marker({ color: '#111111' }).setLngLat(lngLat).setPopup(popup).addTo(map);
-          marker.togglePopup();
-          pins.push({ label, lngLat, marker });
+          createPin(pinInput.value, [e.lngLat.lng, e.lngLat.lat], true);
           pinInput.value = '';
           renderPins();
-          setMode(null);
+          saveState();
+          setMode(null, false);
           return;
         }
         points.push([e.lngLat.lng, e.lngLat.lat]);
         updateMeasure();
       });
 
-      // Events
-      distBtn.addEventListener('click', () => setMode(mode === 'distance' && !finished ? null : 'distance'));
-      areaBtn.addEventListener('click', () => setMode(mode === 'area' && !finished ? null : 'area'));
-      addPinBtn.addEventListener('click', () => setMode(mode === 'pin' ? null : 'pin'));
-      undoBtn.addEventListener('click', () => { points.pop(); updateMeasure(); });
-      clearBtn.addEventListener('click', () => setMode(null));
-      unitSelect.addEventListener('change', updateMeasure);
-      finishBtn.addEventListener('click', () => {
-        finished = true;
-        distBtn.classList.remove('active'); areaBtn.classList.remove('active');
-        map.getCanvas().style.cursor = '';
-        measureHint.textContent = 'Measurement locked. Export GeoJSON or start a new one.';
-        updateMeasure();
+      // Tool & HUD Events
+      distBtn.addEventListener('click', () => setMode('distance', true));
+      areaBtn.addEventListener('click', () => setMode('area', true));
+      addPinBtn.addEventListener('click', () => setMode('pin', true));
+      clearBtn.addEventListener('click', () => setMode(null, false));
+      clearPinsBtn.addEventListener('click', () => {
+        pins.forEach(p => p.marker.remove());
+        pins.length = 0;
+        renderPins();
+        saveState();
       });
+      unitSelect.addEventListener('change', () => updateMeasure(true));
+
+      hudUndoBtn.addEventListener('click', () => { points.pop(); updateMeasure(); });
+      hudCancelBtn.addEventListener('click', () => setMode(null, false));
+      hudFinishBtn.addEventListener('click', () => {
+        finished = true;
+        distBtn.classList.remove('active');
+        areaBtn.classList.remove('active');
+        map.getCanvas().style.cursor = '';
+        updateMeasure();
+        openPane('measure');
+      });
+
+      // Export GeoJSON
       exportBtn.addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify(buildGeoJSON(), null, 2)], { type: 'application/geo+json' });
+        const blob = new Blob([JSON.stringify(buildGeoJSON(true), null, 2)], { type: 'application/geo+json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `survey-${mode || 'measurement'}.geojson`;
+        a.download = `drone-survey-export.geojson`;
         a.click();
       });
 
-      // Overlay Upload
-      const overlayInput = document.getElementById('overlayInput');
-      const overlayStatus = document.getElementById('overlayStatus');
+      // 1-Click Sample Plot Boundary
+      document.getElementById('sampleOverlayBtn').addEventListener('click', () => {
+        const c = siteBounds
+          ? [(siteBounds[0][0] + siteBounds[1][0]) / 2, (siteBounds[0][1] + siteBounds[1][1]) / 2]
+          : [map.getCenter().lng, map.getCenter().lat];
+        const dx = siteBounds ? (siteBounds[1][0] - siteBounds[0][0]) * 0.22 : 0.0012;
+        const dy = siteBounds ? (siteBounds[1][1] - siteBounds[0][1]) * 0.22 : 0.0012;
+
+        const sample = {
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: { name: 'Approved Plot Boundary (Sample)' },
+              geometry: {
+                type: 'Polygon',
+                coordinates: [[[c[0] - dx, c[1] - dy], [c[0] + dx, c[1] - dy], [c[0] + dx * 0.85, c[1] + dy], [c[0] - dx, c[1] + dy * 0.8], [c[0] - dx, c[1] - dy]]]
+              }
+            },
+            {
+              type: 'Feature',
+              properties: { name: 'Proposed 12m Access Road' },
+              geometry: {
+                type: 'LineString',
+                coordinates: [[c[0] - dx * 1.15, c[1]], [c[0] + dx * 1.15, c[1] + dy * 0.15]]
+              }
+            },
+            {
+              type: 'Feature',
+              properties: { name: 'Corner Pillar P1' },
+              geometry: { type: 'Point', coordinates: [c[0] - dx, c[1] - dy] }
+            }
+          ]
+        };
+        applyOverlayGeoJSON(sample, 'Sample_Plot_Layout.geojson');
+        closeDrawer();
+      });
+
       overlayInput.addEventListener('change', async e => {
         const file = e.target.files[0];
         if (!file) return;
         try {
           const text = await file.text();
           const data = file.name.toLowerCase().endsWith('.kml') ? parseKML(text) : JSON.parse(text);
-          map.getSource('user-overlay').setData(data);
-          overlayStatus.innerHTML = `<div class="overlay-chip"><span>${file.name}</span><button class="del-btn" id="rmOverlay">✕</button></div>`;
-          document.getElementById('rmOverlay').onclick = () => {
-            map.getSource('user-overlay').setData({ type: 'FeatureCollection', features: [] });
-            overlayStatus.innerHTML = ''; overlayInput.value = '';
-          };
-        } catch {
-          overlayStatus.innerHTML = `<div class="hint" style="color:#e11d48;">Invalid KML or GeoJSON file.</div>`;
+          applyOverlayGeoJSON(data, file.name);
+        } catch (err) {
+          overlayStatus.innerHTML = `<div class="hint" style="color:#e11d48;">${escapeHtml(err.message || 'Invalid KML or GeoJSON file.')}</div>`;
         }
       });
 
       // Basemap & Opacity
       const baseLightBtn = document.getElementById('baseLightBtn');
       const baseSatBtn = document.getElementById('baseSatBtn');
-      baseLightBtn.addEventListener('click', () => {
-        map.setLayoutProperty('base-light', 'visibility', 'visible');
-        map.setLayoutProperty('base-sat', 'visibility', 'none');
-        baseLightBtn.classList.add('active'); baseSatBtn.classList.remove('active');
-      });
-      baseSatBtn.addEventListener('click', () => {
-        map.setLayoutProperty('base-light', 'visibility', 'none');
-        map.setLayoutProperty('base-sat', 'visibility', 'visible');
-        baseSatBtn.classList.add('active'); baseLightBtn.classList.remove('active');
-      });
+      const setBasemap = which => {
+        activeBasemap = which;
+        const satVis = which === 'sat' ? 'visible' : 'none';
+        const lightVis = which === 'light' ? 'visible' : 'none';
+        map.setLayoutProperty('base-sat', 'visibility', satVis);
+        map.setLayoutProperty('base-light', 'visibility', lightVis);
+        if (compareMap && compareMap.isStyleLoaded()) {
+          compareMap.setLayoutProperty('base-sat', 'visibility', satVis);
+          compareMap.setLayoutProperty('base-light', 'visibility', lightVis);
+        }
+        baseSatBtn.classList.toggle('active', which === 'sat');
+        baseLightBtn.classList.toggle('active', which === 'light');
+      };
+      baseSatBtn.addEventListener('click', () => setBasemap('sat'));
+      baseLightBtn.addEventListener('click', () => setBasemap('light'));
 
       document.getElementById('opacitySlider').addEventListener('input', e => {
         overlayOpacity = Number(e.target.value) / 100;
         document.getElementById('opacityVal').textContent = `${e.target.value}%`;
         if (rasterOverlay && map.getLayer('drone-raster')) map.setPaintProperty('drone-raster', 'raster-opacity', overlayOpacity);
+        vectorOverlayIds.forEach(id => map.getLayer(id) && map.setPaintProperty(id, 'fill-opacity', overlayOpacity * 0.5));
       });
 
       // Top Actions
@@ -759,12 +1414,19 @@
         map.easeTo({ pitch: is3D ? 55 : 0, bearing: is3D ? -20 : 0, duration: 650 });
       });
       document.getElementById('fitBtn').addEventListener('click', () => {
-        if (siteBounds) map.fitBounds(siteBounds, { padding: 70, maxZoom: 18, duration: 700 });
+        if (siteBounds) map.fitBounds(siteBounds, { padding: 65, maxZoom: 18, duration: 700 });
       });
       document.getElementById('printBtn').addEventListener('click', () => window.print());
       document.getElementById('shareBtn').addEventListener('click', () => {
-        const text = `View this interactive drone survey portal: ${window.location.href}`;
+        const c = map.getCenter();
+        const exactUrl = buildShareUrl(c.lat, c.lng, map.getZoom());
+        const text = `Inspect ${SITE_CONFIG.site} (${SITE_CONFIG.agency}): ${exactUrl}`;
         window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+      });
+
+      window.addEventListener('resize', () => {
+        map.resize();
+        if (compareMap) compareMap.resize();
       });
     })();
   </script>
