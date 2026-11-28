@@ -3,355 +3,436 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1117">
-  <meta name="description" content="Interactive drone survey client portal.">
-  <title>Your Survey Agency — Client Survey Portal</title>
+  <meta name="theme-color" content="#f5f5f3">
+  <meta name="description" content="Interactive architectural drone survey client portal.">
+  <title>Your Survey Agency — Drone Survey Portal</title>
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
 
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #0b1117;
-      --panel: rgba(15, 23, 32, .94);
-      --panel-border: rgba(255,255,255,.1);
-      --text: #f4f7fa;
-      --muted: #94a3b8;
-      --accent: #34d399;
-      --accent-bg: rgba(52,211,153,.14);
-      --danger: #f87171;
-      --shadow: 0 18px 50px rgba(0,0,0,.42);
+      --bg: #f5f5f3;
+      --surface: rgba(255, 255, 255, 0.88);
+      --surface-solid: #ffffff;
+      --ink: #111111;
+      --muted: #6b7280;
+      --line: rgba(17, 17, 17, 0.09);
+      --line-strong: rgba(17, 17, 17, 0.18);
+      --accent: #111111;
+      --signal: #e11d48;
+      --emerald: #059669;
+      --shadow-sm: 0 4px 20px rgba(0, 0, 0, 0.06);
+      --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.12);
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     }
+
     * { box-sizing: border-box; }
     html, body {
       width: 100%; height: 100%; margin: 0; overflow: hidden;
-      background: var(--bg); color: var(--text);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--font-sans); -webkit-font-smoothing: antialiased;
     }
     button, input, select { font: inherit; }
 
-    .app { width: 100%; height: 100%; display: flex; flex-direction: column; }
+    /* Full-bleed Map Canvas */
+    #map { position: fixed; inset: 0; width: 100%; height: 100%; }
 
-    /* Top Bar */
-    .topbar {
-      z-index: 6; min-height: 68px; display: flex; align-items: center; gap: 14px;
-      padding: 10px 20px; background: rgba(11,17,23,.97);
-      border-bottom: 1px solid var(--panel-border);
+    /* Floating Top-Left Brand Card */
+    .brand-float {
+      position: fixed; z-index: 10; top: 20px; left: 20px;
+      display: flex; align-items: center; gap: 14px;
+      padding: 10px 16px 10px 12px;
+      background: var(--surface); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--line); border-radius: 14px;
+      box-shadow: var(--shadow-sm);
     }
     .brand-mark {
-      width: 38px; height: 38px; flex: 0 0 38px; display: grid; place-items: center;
-      border-radius: 11px; color: #052e16;
-      background: linear-gradient(145deg, #6ee7b7, #10b981);
+      width: 34px; height: 34px; border-radius: 9px;
+      background: var(--ink); color: #fff;
+      display: grid; place-items: center; font-weight: 700; font-size: 13px; letter-spacing: -.03em;
     }
-    .brand-mark svg { width: 22px; height: 22px; }
-    .brand-copy { min-width: 0; }
-    .agency { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-    .site-title { margin-top: 1px; font-size: 16px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
-    .topbar-spacer { flex: 1; }
-    .meta-pill {
-      display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px;
-      font-size: 11px; color: #cbd5e1; background: rgba(255,255,255,.04);
-      border: 1px solid var(--panel-border); border-radius: 9px; white-space: nowrap;
+    .brand-meta { display: flex; flex-direction: column; }
+    .brand-kicker {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+      letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
     }
-    .ready-badge {
-      display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px;
-      color: #a7f3d0; background: rgba(16,185,129,.12);
-      border: 1px solid rgba(52,211,153,.28); border-radius: 999px;
-      font-size: 11px; font-weight: 700; white-space: nowrap;
+    .brand-title { font-size: 14px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); margin-top: 1px; }
+    .brand-divider { width: 1px; height: 24px; background: var(--line); margin: 0 2px; }
+    .spec-stack {
+      display: flex; flex-direction: column; gap: 2px;
+      font-family: var(--font-mono); font-size: 10px; color: var(--muted);
     }
-    .ready-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .spec-stack b { color: var(--ink); font-weight: 600; }
 
-    /* Map Container */
-    .map-wrap { position: relative; flex: 1; min-height: 0; background: #0f172a; }
-    #map { position: absolute; inset: 0; }
+    /* Floating Top-Right Actions */
+    .top-actions {
+      position: fixed; z-index: 10; top: 20px; right: 20px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .pill-btn {
+      height: 38px; padding: 0 14px; display: inline-flex; align-items: center; gap: 7px;
+      background: var(--surface); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      color: var(--ink); border: 1px solid var(--line); border-radius: 999px;
+      font-size: 12px; font-weight: 500; cursor: pointer;
+      box-shadow: var(--shadow-sm); transition: all .18s ease;
+    }
+    .pill-btn:hover { background: var(--surface-solid); border-color: var(--line-strong); transform: translateY(-1px); }
+    .pill-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .pill-btn.wa-btn { background: #111; color: #fff; border-color: #111; }
+    .pill-btn.wa-btn:hover { background: #262626; }
 
-    .navigation-hint {
-      position: absolute; z-index: 2; top: 61px; right: 16px; padding: 8px 11px;
-      color: #cbd5e1; background: rgba(15,23,32,.86); border: 1px solid var(--panel-border);
-      border-radius: 9px; box-shadow: 0 6px 20px rgba(0,0,0,.22); font-size: 11px; pointer-events: none;
+    /* Bottom-Center Floating Dock (Awwwards Style) */
+    .dock-wrap {
+      position: fixed; z-index: 10; bottom: 24px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 12px;
+      max-width: calc(100% - 24px);
     }
+    .dock {
+      display: flex; align-items: center; gap: 4px; padding: 5px;
+      background: var(--surface); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--line); border-radius: 999px;
+      box-shadow: var(--shadow-lg);
+    }
+    .dock-btn {
+      height: 38px; padding: 0 16px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--muted);
+      font-size: 12px; font-weight: 600; letter-spacing: -.01em;
+      cursor: pointer; transition: all .16s ease; white-space: nowrap;
+    }
+    .dock-btn:hover { color: var(--ink); background: rgba(17, 17, 17, 0.05); }
+    .dock-btn.active { background: var(--ink); color: #fff; }
 
-    /* Floating Top-Right Quick Actions */
-    .quick-actions {
-      position: absolute; z-index: 3; top: 16px; right: 16px;
-      display: flex; gap: 8px;
+    /* Floating Popover Drawer Above Dock */
+    .drawer {
+      display: none; width: min(360px, calc(100vw - 28px));
+      padding: 18px; background: var(--surface-solid);
+      border: 1px solid var(--line); border-radius: 18px;
+      box-shadow: var(--shadow-lg); animation: slideUp .18s ease-out;
     }
-    .icon-pill {
-      display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px;
-      background: var(--panel); color: var(--text);
-      border: 1px solid var(--panel-border); border-radius: 10px;
-      font-size: 12px; font-weight: 600; cursor: pointer;
-      backdrop-filter: blur(12px); box-shadow: 0 6px 20px rgba(0,0,0,.25);
+    .drawer.open { display: block; }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
     }
-    .icon-pill:hover { background: #1e293b; }
+    .drawer-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line);
+    }
+    .drawer-title {
+      font-size: 12px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .08em; color: var(--ink);
+    }
+    .close-x {
+      width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line);
+      background: transparent; color: var(--muted); cursor: pointer; font-size: 12px;
+      display: grid; place-items: center;
+    }
+    .close-x:hover { color: var(--ink); background: rgba(0,0,0,.04); }
 
-    /* MapLibre Controls Styling */
-    .maplibregl-ctrl-group { background: #101820 !important; border: 1px solid rgba(255,255,255,.14) !important; }
-    .maplibregl-ctrl-group button { background-color: #101820 !important; }
-    .maplibregl-ctrl button .maplibregl-ctrl-icon { filter: invert(1); }
-    .maplibregl-ctrl-scale {
-      background: rgba(15,23,32,.85) !important; color: #e2e8f0 !important;
-      border-color: #94a3b8 !important; font-size: 10px !important; border-radius: 4px;
-    }
-    .maplibregl-ctrl-attrib { color: #cbd5e1 !important; background: rgba(11,17,23,.78) !important; }
-    .maplibregl-ctrl-attrib a { color: #93c5fd !important; }
-    .maplibregl-popup-content {
-      background: #0f172a !important; color: #f8fafc !important;
-      border: 1px solid rgba(255,255,255,.14); border-radius: 10px !important;
-      padding: 10px 12px !important; font-size: 12px;
-    }
-    .maplibregl-popup-tip { border-top-color: #0f172a !important; }
+    .pane { display: none; }
+    .pane.active { display: block; }
 
-    /* Tools Panel */
-    .panel {
-      position: absolute; z-index: 4; top: 16px; left: 16px;
-      width: min(340px, calc(100% - 32px)); max-height: calc(100% - 32px);
-      overflow: auto; padding: 15px; background: var(--panel);
-      border: 1px solid var(--panel-border); border-radius: 16px;
-      box-shadow: var(--shadow); backdrop-filter: blur(16px); scrollbar-width: thin;
+    /* Form & UI Elements */
+    .micro-label {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+      text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+      margin: 12px 0 6px;
     }
-    .panel.collapsed { width: auto; padding: 10px 13px; border-radius: 12px; overflow: hidden; }
-    .panel.collapsed .panel-body { display: none; }
-    .panel.collapsed .panel-heading { padding-bottom: 0; border-bottom: 0; }
-
-    .panel-heading {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding-bottom: 12px; border-bottom: 1px solid var(--panel-border);
-    }
-    .panel-heading h2 { margin: 0; font-size: 14px; font-weight: 700; }
-    .toggle-btn {
-      padding: 5px 10px; border-radius: 7px; color: #a7f3d0;
-      background: var(--accent-bg); border: 1px solid rgba(52,211,153,.3);
-      font-size: 11px; font-weight: 700; cursor: pointer;
-    }
-
-    /* Tabs */
-    .tabs {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
-      margin: 12px 0; padding: 4px; background: rgba(255,255,255,.04);
-      border-radius: 10px; border: 1px solid var(--panel-border);
-    }
-    .tab-btn {
-      padding: 7px 6px; border: 0; border-radius: 7px; background: transparent;
-      color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-    .tab-btn.active { background: #1e293b; color: #fff; }
-    .tab-pane { display: none; }
-    .tab-pane.active { display: block; }
-
-    .section-label {
-      margin: 12px 0 7px; color: var(--muted); font-size: 10px;
-      font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
-    }
+    .micro-label:first-child { margin-top: 0; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .btn {
-      min-height: 38px; display: inline-flex; justify-content: center; align-items: center; gap: 6px;
-      padding: 8px 10px; color: #e2e8f0; background: #1e293b;
-      border: 1px solid var(--panel-border); border-radius: 9px;
-      font-size: 12px; font-weight: 600; cursor: pointer; transition: .15s ease;
+      height: 38px; padding: 0 12px; border-radius: 10px;
+      border: 1px solid var(--line-strong); background: #fff; color: var(--ink);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all .15s ease;
     }
-    .btn:hover { background: #273449; }
-    .btn.active { color: #a7f3d0; background: var(--accent-bg); border-color: rgba(52,211,153,.45); }
-    .btn.primary { width: 100%; margin-top: 8px; color: #052e16; background: var(--accent); border-color: var(--accent); font-weight: 700; }
-    .btn.subtle { background: transparent; color: #cbd5e1; }
-    .btn.whatsapp { width: 100%; color: #bbf7d0; background: rgba(22,163,74,.18); border-color: rgba(34,197,94,.35); }
+    .btn:hover { background: #f3f4f6; }
+    .btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn.full { width: 100%; margin-top: 8px; }
+    .btn.subtle { border-color: var(--line); color: var(--muted); background: #fafafa; }
+    .btn.subtle:hover { color: var(--ink); }
     .btn.hidden { display: none; }
 
-    .result-box {
-      display: none; margin-top: 10px; padding: 11px;
-      border: 1px solid rgba(52,211,153,.22); border-radius: 10px;
-      background: rgba(52,211,153,.07);
+    .input, .select {
+      width: 100%; height: 38px; padding: 0 11px; border-radius: 10px;
+      border: 1px solid var(--line-strong); background: #fafafa; color: var(--ink);
+      font-size: 12px; outline: none;
     }
-    .result-box.visible { display: block; }
-    .result-title { font-size: 10px; color: var(--muted); text-transform: uppercase; font-weight: 700; letter-spacing: .08em; }
-    .result-primary { margin-top: 4px; font-size: 17px; font-weight: 750; color: #fff; }
-    .result-grid {
-      margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.08);
-      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px; color: #cbd5e1;
-    }
-    .hint { margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .input:focus, .select:focus { border-color: var(--ink); background: #fff; }
 
-    .slider-row { display: flex; align-items: center; gap: 10px; }
-    .slider-row input { flex: 1; accent-color: var(--accent); }
-    .slider-val { min-width: 36px; text-align: right; font-size: 11px; color: #cbd5e1; }
-
-    .input-field {
-      width: 100%; padding: 9px 10px; border-radius: 9px;
-      background: #0f172a; color: #fff; border: 1px solid var(--panel-border);
-      font-size: 12px; margin-bottom: 8px;
+    /* Measurement Readout Card */
+    .readout {
+      display: none; margin-top: 12px; padding: 14px;
+      background: #f8f8f6; border: 1px solid var(--line); border-radius: 12px;
     }
-    .pin-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow: auto; }
-    .pin-item {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      padding: 8px 10px; background: rgba(255,255,255,.04);
-      border: 1px solid var(--panel-border); border-radius: 8px; font-size: 12px; cursor: pointer;
+    .readout.visible { display: block; }
+    .readout-kicker {
+      font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .08em;
     }
-    .pin-item:hover { background: rgba(255,255,255,.08); }
-    .pin-del { background: none; border: 0; color: var(--danger); cursor: pointer; font-weight: 700; }
-
-    .divider { height: 1px; margin: 14px 0 12px; background: var(--panel-border); }
-
-    /* Bottom Status & Coords */
-    .coords-bar {
-      position: absolute; z-index: 2; bottom: 14px; left: 16px;
-      padding: 6px 10px; border-radius: 8px; font-size: 11px; color: #cbd5e1;
-      background: rgba(15,23,32,.85); border: 1px solid var(--panel-border);
-      font-variant-numeric: tabular-nums; pointer-events: none;
+    .readout-big {
+      font-size: 22px; font-weight: 700; letter-spacing: -.03em;
+      color: var(--ink); margin-top: 3px;
     }
-    .map-status {
-      position: absolute; z-index: 3; bottom: 14px; left: 50%; transform: translateX(-50%);
-      padding: 8px 14px; border-radius: 999px; font-size: 11px;
-      background: rgba(15,23,32,.92); border: 1px solid var(--panel-border); color: #e2e8f0;
-      pointer-events: none;
+    .readout-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+      font-family: var(--font-mono); font-size: 11px; color: var(--muted);
     }
-    .map-status.hidden { display: none; }
-    .map-status.error { color: #fecaca; border-color: rgba(248,113,113,.4); }
+    .readout-grid b { color: var(--ink); font-weight: 600; }
 
-    @media (max-width: 650px) {
-      .topbar { min-height: 60px; padding: 8px 12px; gap: 10px; }
-      .meta-pill { display: none; }
-      .site-title { font-size: 14px; }
-      .panel { top: 12px; left: 12px; width: min(320px, calc(100% - 24px)); }
-      .quick-actions { top: 12px; right: 12px; }
-      .navigation-hint { display: none; }
-      .coords-bar { display: none; }
+    .hint { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.45; }
+
+    /* Slider */
+    .slider-row { display: flex; align-items: center; gap: 12px; }
+    .slider-row input { flex: 1; accent-color: var(--ink); cursor: pointer; }
+    .slider-val { font-family: var(--font-mono); font-size: 11px; min-width: 36px; text-align: right; }
+
+    /* Dropzone */
+    .dropzone {
+      display: block; padding: 16px 12px; text-align: center; cursor: pointer;
+      border: 1.5px dashed var(--line-strong); border-radius: 12px;
+      background: #fafafa; transition: .15s ease;
+    }
+    .dropzone:hover { border-color: var(--ink); background: #f3f4f6; }
+    .dropzone b { font-size: 12px; color: var(--ink); }
+    .dropzone span { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
+    .overlay-chip {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 10px; padding: 8px 11px; border-radius: 9px;
+      background: #f3f4f6; border: 1px solid var(--line); font-size: 11px; font-family: var(--font-mono);
     }
 
+    /* Pin List */
+    .pin-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 140px; overflow: auto; }
+    .pin-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 11px; border-radius: 9px; background: #f8f8f6;
+      border: 1px solid var(--line); font-size: 12px; cursor: pointer;
+    }
+    .pin-row:hover { background: #efefef; }
+    .del-btn { border: 0; background: none; color: var(--signal); cursor: pointer; font-weight: 700; }
+
+    /* Bottom-Left Telemetry */
+    .telemetry {
+      position: fixed; z-index: 5; bottom: 24px; left: 20px;
+      padding: 7px 12px; border-radius: 999px;
+      background: var(--surface); backdrop-filter: blur(14px);
+      border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+      font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+      display: flex; align-items: center; gap: 10px; pointer-events: none;
+    }
+    .telemetry b { color: var(--ink); font-weight: 600; }
+
+    /* Status Pill */
+    .status-pill {
+      position: fixed; z-index: 12; top: 82px; left: 50%; transform: translateX(-50%);
+      padding: 7px 14px; border-radius: 999px; font-family: var(--font-mono); font-size: 11px;
+      background: var(--ink); color: #fff; box-shadow: var(--shadow-sm); pointer-events: none;
+    }
+    .status-pill.hidden { display: none; }
+    .status-pill.error { background: var(--signal); }
+
+    /* MapLibre Light Minimal Controls */
+    .maplibregl-ctrl-group {
+      background: var(--surface-solid) !important;
+      border: 1px solid var(--line) !important;
+      border-radius: 12px !important;
+      box-shadow: var(--shadow-sm) !important;
+      overflow: hidden;
+    }
+    .maplibregl-ctrl-scale {
+      background: var(--surface) !important; color: var(--ink) !important;
+      border-color: var(--ink) !important; font-family: var(--font-mono) !important;
+      font-size: 10px !important; border-radius: 4px;
+    }
+    .maplibregl-popup-content {
+      border-radius: 12px !important; padding: 11px 14px !important;
+      border: 1px solid var(--line); box-shadow: var(--shadow-lg) !important;
+      font-family: var(--font-sans); font-size: 12px; color: var(--ink);
+    }
+    .popup-gmaps {
+      display: inline-block; margin-top: 6px; font-family: var(--font-mono);
+      font-size: 10px; font-weight: 600; color: var(--ink); text-decoration: underline;
+    }
+
+    @media (max-width: 720px) {
+      .brand-float { top: 12px; left: 12px; padding: 8px 12px 8px 10px; gap: 10px; }
+      .brand-divider, .spec-stack { display: none; }
+      .top-actions { top: 12px; right: 12px; gap: 6px; }
+      .pill-btn { height: 34px; padding: 0 11px; font-size: 11px; }
+      .pill-btn.hide-sm { display: none; }
+      .telemetry { display: none; }
+      .dock-wrap { bottom: 16px; }
+      .dock-btn { padding: 0 12px; font-size: 11px; height: 36px; }
+    }
     @media print {
-      .panel, .quick-actions, .map-status, .maplibregl-ctrl-group { display: none !important; }
-      .topbar { background: #fff; color: #000; border-bottom: 1px solid #ccc; }
-      .agency, .site-title, .meta-pill { color: #000; }
+      .top-actions, .dock-wrap, .status-pill, .maplibregl-ctrl-group { display: none !important; }
     }
   </style>
 </head>
 <body>
-  <div class="app">
-    <header class="topbar">
-      <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none">
-          <path d="M12 3.2 20.4 8v8L12 20.8 3.6 16V8L12 3.2Z" stroke="currentColor" stroke-width="1.8"/>
-          <path d="m7.5 14.6 3-3 2.1 2.1 3.9-4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-      <div class="brand-copy">
-        <div class="agency">Your Survey Agency</div>
-        <div class="site-title">Drone Survey Client Portal</div>
-      </div>
-      <div class="topbar-spacer"></div>
-      <div class="meta-pill">Surveyed: 27 Nov 2026</div>
-      <div class="ready-badge"><span class="ready-dot"></span>India-Ready</div>
-    </header>
 
-    <main class="map-wrap">
-      <div id="map" role="application" aria-label="Interactive drone survey map"></div>
+  <div id="map" role="application" aria-label="Interactive drone survey map"></div>
 
-      <!-- Quick Top-Right Buttons -->
-      <div class="quick-actions">
-        <button class="icon-pill" id="recenterBtn" type="button" title="Zoom back to drone site">⌖ Fit Site</button>
-        <button class="icon-pill" id="printBtn" type="button" title="Print or save PDF">⎙ PDF</button>
+  <!-- Floating Top-Left Brand -->
+  <header class="brand-float">
+    <div class="brand-mark">SA</div>
+    <div class="brand-meta">
+      <span class="brand-kicker">Your Survey Agency</span>
+      <span class="brand-title">Site Orthophoto Portal</span>
+    </div>
+    <div class="brand-divider"></div>
+    <div class="spec-stack">
+      <span>GSD <b>3.0 cm/px</b></span>
+      <span>DATE <b>27 NOV 2026</b></span>
+    </div>
+  </header>
+
+  <!-- Floating Top-Right Actions -->
+  <div class="top-actions">
+    <button class="pill-btn" id="tiltBtn" type="button">3D Tilt</button>
+    <button class="pill-btn" id="fitBtn" type="button">Fit Site</button>
+    <button class="pill-btn hide-sm" id="printBtn" type="button">PDF</button>
+    <button class="pill-btn wa-btn" id="shareBtn" type="button">Share</button>
+  </div>
+
+  <!-- Status Pill -->
+  <div class="status-pill" id="statusPill">Loading drone orthomosaic…</div>
+
+  <!-- Bottom-Left Monospace Telemetry -->
+  <div class="telemetry">
+    <span id="coordsText">LAT — · LNG —</span>
+    <span>|</span>
+    <span id="zoomText">Z —</span>
+  </div>
+
+  <!-- Bottom-Center Floating Dock & Drawer -->
+  <div class="dock-wrap">
+    <div class="drawer" id="drawer">
+      <div class="drawer-head">
+        <span class="drawer-title" id="drawerTitle">Measure</span>
+        <button class="close-x" id="closeDrawerBtn" type="button" aria-label="Close">✕</button>
       </div>
-      <div class="navigation-hint" aria-hidden="true">Scroll to zoom · drag to pan</div>
 
-      <!-- Main Floating Panel -->
-      <section class="panel" id="toolsPanel" aria-label="Survey tools">
-        <div class="panel-heading">
-          <h2>Survey Tools</h2>
-          <button class="toggle-btn" id="panelToggleBtn" type="button" aria-expanded="true">Hide</button>
+      <!-- MEASURE PANE -->
+      <div class="pane active" id="pane-measure">
+        <div class="grid-2">
+          <button class="btn" id="distBtn" type="button">Distance</button>
+          <button class="btn" id="areaBtn" type="button">Area</button>
         </div>
-
-        <div class="panel-body">
-          <div class="tabs" role="tablist">
-            <button class="tab-btn active" data-tab="measure" type="button">Measure</button>
-            <button class="tab-btn" data-tab="layers" type="button">Layers</button>
-            <button class="tab-btn" data-tab="pins" type="button">Pins</button>
-          </div>
-
-          <!-- TAB 1: MEASURE -->
-          <div class="tab-pane active" id="tab-measure">
-            <div class="grid-2">
-              <button class="btn" id="distanceBtn" type="button">Distance</button>
-              <button class="btn" id="areaBtn" type="button">Area</button>
-            </div>
-            <div class="grid-2" style="margin-top:8px;">
-              <button class="btn subtle hidden" id="undoBtn" type="button">↶ Undo Point</button>
-              <button class="btn subtle hidden" id="clearBtn" type="button">Clear</button>
-            </div>
-            <button class="btn primary hidden" id="finishBtn" type="button">Finish Measurement</button>
-
-            <div class="result-box" id="measureResult" aria-live="polite">
-              <div class="result-title" id="resultTitle">Measurement</div>
-              <div class="result-primary" id="resultPrimary">—</div>
-              <div class="result-grid" id="resultGrid"></div>
-            </div>
-            <div class="hint" id="measureHint">Select Distance or Area, then tap points on the map.</div>
-          </div>
-
-          <!-- TAB 2: LAYERS -->
-          <div class="tab-pane" id="tab-layers">
-            <div class="section-label">Basemap Style</div>
-            <div class="grid-2">
-              <button class="btn active" id="baseSatBtn" type="button">Satellite</button>
-              <button class="btn" id="baseStreetBtn" type="button">Street Map</button>
-            </div>
-
-            <div class="section-label">Drone Map Opacity</div>
-            <div class="slider-row">
-              <input id="opacitySlider" type="range" min="0" max="100" value="100" aria-label="Drone map opacity">
-              <span class="slider-val" id="opacityValue">100%</span>
-            </div>
-          </div>
-
-          <!-- TAB 3: SITE PINS -->
-          <div class="tab-pane" id="tab-pins">
-            <input class="input-field" id="pinLabelInput" type="text" placeholder="Note (e.g., Boundary corner, Stockpile 1)">
-            <button class="btn" id="addPinBtn" type="button" style="width:100%;">+ Drop Pin on Map</button>
-            <div class="hint" id="pinHint">Enter a note, tap Drop Pin, then tap the exact spot on the map.</div>
-            <div class="pin-list" id="pinList"></div>
-          </div>
-
-          <div class="divider"></div>
-          <button class="btn whatsapp" id="shareBtn" type="button">Share Portal on WhatsApp</button>
+        <div class="grid-2" style="margin-top:8px;">
+          <button class="btn subtle hidden" id="undoBtn" type="button">↶ Undo</button>
+          <button class="btn subtle hidden" id="clearBtn" type="button">Clear</button>
         </div>
-      </section>
+        <button class="btn active full hidden" id="finishBtn" type="button">Finish Measurement</button>
 
-      <div class="coords-bar" id="coordsBar">Lat: — , Lng: —</div>
-      <div class="map-status" id="mapStatus">Loading drone map…</div>
-    </main>
+        <div class="micro-label">Indian Regional Unit</div>
+        <select class="select" id="unitSelect">
+          <option value="bigha_up">Bigha — UP / Bihar (Pucca)</option>
+          <option value="guntha">Guntha — MH / KA / GJ</option>
+          <option value="cent">Cent — TN / KL / AP</option>
+          <option value="marla">Marla — Punjab / Haryana</option>
+        </select>
+
+        <div class="readout" id="readout">
+          <div class="readout-kicker" id="readoutKicker">Measurement</div>
+          <div class="readout-big" id="readoutBig">—</div>
+          <div class="readout-grid" id="readoutGrid"></div>
+        </div>
+        <button class="btn subtle full hidden" id="exportBtn" type="button">↓ Export GeoJSON (CAD/QGIS)</button>
+        <div class="hint" id="measureHint">Choose Distance or Area, then tap points on the drone map.</div>
+      </div>
+
+      <!-- LAYERS PANE -->
+      <div class="pane" id="pane-layers">
+        <div class="micro-label">Base Canvas</div>
+        <div class="grid-2">
+          <button class="btn active" id="baseLightBtn" type="button">Minimal Light</button>
+          <button class="btn" id="baseSatBtn" type="button">Satellite</button>
+        </div>
+        <div class="micro-label">Drone Map Opacity</div>
+        <div class="slider-row">
+          <input id="opacitySlider" type="range" min="0" max="100" value="100">
+          <span class="slider-val" id="opacityVal">100%</span>
+        </div>
+        <div class="hint">Drag to blend the high-resolution drone orthophoto with the base map.</div>
+      </div>
+
+      <!-- OVERLAY PANE -->
+      <div class="pane" id="pane-overlay">
+        <div class="micro-label">Planned vs. Actual Layout</div>
+        <label class="dropzone" for="overlayInput">
+          <b>+ Upload KML or GeoJSON</b>
+          <span>Drape plot boundaries or road alignments over the site</span>
+        </label>
+        <input id="overlayInput" type="file" accept=".kml,.geojson,.json" hidden>
+        <div id="overlayStatus"></div>
+        <div class="hint">Processed locally in your browser—files are never uploaded to any server.</div>
+      </div>
+
+      <!-- PINS PANE -->
+      <div class="pane" id="pane-pins">
+        <div class="micro-label">Drop Site Annotation</div>
+        <input class="input" id="pinInput" type="text" placeholder="e.g. Boundary Pillar 4, Stockpile A">
+        <button class="btn full" id="addPinBtn" type="button">+ Tap Map to Drop Pin</button>
+        <div class="pin-list" id="pinList"></div>
+      </div>
+    </div>
+
+    <nav class="dock" aria-label="Workspace tools">
+      <button class="dock-btn" data-pane="measure" type="button">Measure</button>
+      <button class="dock-btn" data-pane="layers" type="button">Layers</button>
+      <button class="dock-btn" data-pane="overlay" type="button">Overlay</button>
+      <button class="dock-btn" data-pane="pins" type="button">Pins</button>
+    </nav>
   </div>
 
   <script>
     (() => {
       'use strict';
 
-      const statusEl = document.getElementById('mapStatus');
-      const setStatus = (msg, isError = false) => {
-        statusEl.textContent = msg;
-        statusEl.classList.toggle('error', isError);
-        statusEl.classList.remove('hidden');
+      const statusPill = document.getElementById('statusPill');
+      const setStatus = (msg, err = false) => {
+        statusPill.textContent = msg;
+        statusPill.classList.toggle('error', err);
+        statusPill.classList.remove('hidden');
       };
-      const hideStatus = () => statusEl.classList.add('hidden');
+      const hideStatus = () => statusPill.classList.add('hidden');
 
-      // Collapsible panel (collapsed by default on phones)
-      const toolsPanel = document.getElementById('toolsPanel');
-      const panelToggleBtn = document.getElementById('panelToggleBtn');
-      const setCollapsed = collapsed => {
-        toolsPanel.classList.toggle('collapsed', collapsed);
-        panelToggleBtn.textContent = collapsed ? 'Tools' : 'Hide';
-        panelToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+      // Dock & Drawer Toggle
+      const drawer = document.getElementById('drawer');
+      const drawerTitle = document.getElementById('drawerTitle');
+      const dockBtns = document.querySelectorAll('.dock-btn');
+      const panes = document.querySelectorAll('.pane');
+      let activePane = null;
+
+      const openPane = name => {
+        if (activePane === name) {
+          drawer.classList.remove('open');
+          dockBtns.forEach(b => b.classList.remove('active'));
+          activePane = null;
+          return;
+        }
+        activePane = name;
+        drawerTitle.textContent = name.toUpperCase();
+        dockBtns.forEach(b => b.classList.toggle('active', b.dataset.pane === name));
+        panes.forEach(p => p.classList.toggle('active', p.id === `pane-${name}`));
+        drawer.classList.add('open');
       };
-      if (window.innerWidth < 650) setCollapsed(true);
-      panelToggleBtn.addEventListener('click', () => setCollapsed(!toolsPanel.classList.contains('collapsed')));
 
-      // Tabs
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-          document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
-          btn.classList.add('active');
-          document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
-        });
+      dockBtns.forEach(btn => btn.addEventListener('click', () => openPane(btn.dataset.pane)));
+      document.getElementById('closeDrawerBtn').addEventListener('click', () => {
+        drawer.classList.remove('open');
+        dockBtns.forEach(b => b.classList.remove('active'));
+        activePane = null;
       });
 
       // PMTiles Setup
@@ -366,63 +447,65 @@
         style: {
           version: 8,
           sources: {
+            light: {
+              type: 'raster',
+              tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png'],
+              tileSize: 256,
+              attribution: '&copy; OpenStreetMap &copy; CARTO'
+            },
             satellite: {
               type: 'raster',
               tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
               tileSize: 256,
               attribution: '&copy; Esri World Imagery'
-            },
-            street: {
-              type: 'raster',
-              tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-              tileSize: 256,
-              attribution: '&copy; OpenStreetMap contributors'
             }
           },
           layers: [
-            { id: 'base-satellite', type: 'raster', source: 'satellite', layout: { visibility: 'visible' } },
-            { id: 'base-street', type: 'raster', source: 'street', layout: { visibility: 'none' } }
+            { id: 'base-light', type: 'raster', source: 'light', layout: { visibility: 'visible' } },
+            { id: 'base-sat', type: 'raster', source: 'satellite', layout: { visibility: 'none' } }
           ]
         },
         center: [80.9462, 26.8467],
         zoom: 5,
         minZoom: 2,
-        maxZoom: 21,
-        cooperativeGestures: false,
-        scrollZoom: true
+        maxZoom: 21
       });
 
-      map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'bottom-right');
-      map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-right');
+      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+      map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-right');
       map.doubleClickZoom.disable();
 
       // State
       let siteBounds = null;
-      let mode = null; // 'distance' | 'area' | 'pin' | null
+      let mode = null;
       let points = [];
-      let drawingFinished = false;
-      let overlayLayers = [];
+      let finished = false;
       let rasterOverlay = false;
       let overlayOpacity = 1.0;
+      let is3D = false;
       const pins = [];
 
       // Elements
-      const distanceBtn = document.getElementById('distanceBtn');
+      const distBtn = document.getElementById('distBtn');
       const areaBtn = document.getElementById('areaBtn');
       const undoBtn = document.getElementById('undoBtn');
       const clearBtn = document.getElementById('clearBtn');
       const finishBtn = document.getElementById('finishBtn');
-      const resultBox = document.getElementById('measureResult');
-      const resultTitle = document.getElementById('resultTitle');
-      const resultPrimary = document.getElementById('resultPrimary');
-      const resultGrid = document.getElementById('resultGrid');
+      const exportBtn = document.getElementById('exportBtn');
+      const unitSelect = document.getElementById('unitSelect');
+      const readout = document.getElementById('readout');
+      const readoutKicker = document.getElementById('readoutKicker');
+      const readoutBig = document.getElementById('readoutBig');
+      const readoutGrid = document.getElementById('readoutGrid');
       const measureHint = document.getElementById('measureHint');
       const addPinBtn = document.getElementById('addPinBtn');
-      const pinLabelInput = document.getElementById('pinLabelInput');
+      const pinInput = document.getElementById('pinInput');
       const pinList = document.getElementById('pinList');
-      const coordsBar = document.getElementById('coordsBar');
+      const coordsText = document.getElementById('coordsText');
+      const zoomText = document.getElementById('zoomText');
+      const tiltBtn = document.getElementById('tiltBtn');
 
-      // Math helpers
+      // Math
       const fmt = (n, d = 2) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: d }).format(n);
       const toRad = d => d * Math.PI / 180;
       const distM = (a, b) => {
@@ -441,219 +524,246 @@
         }
         return Math.abs(sum * R * R / 2);
       };
+      const regionalUnit = m2 => {
+        const u = unitSelect.value;
+        if (u === 'guntha') return `${fmt(m2 / 101.1714, 2)} Guntha`;
+        if (u === 'cent') return `${fmt(m2 / 40.46856, 2)} Cents`;
+        if (u === 'marla') return `${fmt(m2 / 25.29285, 2)} Marla`;
+        return `${fmt(m2 / 2529.285264, 2)} Bigha (UP)`;
+      };
 
       const setMode = next => {
         mode = next;
-        drawingFinished = false;
+        finished = false;
         if (mode !== 'pin') points = [];
-        distanceBtn.classList.toggle('active', mode === 'distance');
+        distBtn.classList.toggle('active', mode === 'distance');
         areaBtn.classList.toggle('active', mode === 'area');
         addPinBtn.classList.toggle('active', mode === 'pin');
         map.getCanvas().style.cursor = mode ? 'crosshair' : '';
         measureHint.textContent = mode === 'distance'
-          ? 'Tap points along the path, then tap Finish.'
+          ? 'Tap points along the route, then tap Finish.'
           : mode === 'area'
-            ? 'Tap 3 or more boundary corners, then tap Finish.'
-            : 'Select Distance or Area, then tap points on the map.';
-        updateMeasurement();
+            ? 'Tap 3+ corners on the map, then tap Finish.'
+            : 'Choose Distance or Area, then tap points on the drone map.';
+        updateMeasure();
       };
 
-      const updateMeasurement = () => {
+      const buildGeoJSON = () => {
+        const features = [];
+        if (points.length >= 2) features.push({ type: 'Feature', properties: { type: mode }, geometry: { type: 'LineString', coordinates: points } });
+        if (mode === 'area' && points.length >= 3) features.push({ type: 'Feature', properties: { type: 'area' }, geometry: { type: 'Polygon', coordinates: [[...points, points[0]]] } });
+        points.forEach((p, i) => features.push({ type: 'Feature', properties: { pt: i + 1 }, geometry: { type: 'Point', coordinates: p } }));
+        return { type: 'FeatureCollection', features };
+      };
+
+      const updateMeasure = () => {
         const src = map.getSource('measurement');
         if (!src) return;
-        const features = [];
-        if (points.length >= 2) features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: points } });
-        if (mode === 'area' && points.length >= 3) features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...points, points[0]]] } });
-        points.forEach(p => features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: p } }));
-        src.setData({ type: 'FeatureCollection', features });
+        src.setData(buildGeoJSON());
 
         const hasPts = points.length > 0;
-        undoBtn.classList.toggle('hidden', !hasPts || drawingFinished);
+        const valid = (mode === 'distance' && points.length >= 2) || (mode === 'area' && points.length >= 3);
+        undoBtn.classList.toggle('hidden', !hasPts || finished);
         clearBtn.classList.toggle('hidden', !hasPts);
-        finishBtn.classList.toggle('hidden', drawingFinished || !((mode === 'distance' && points.length >= 2) || (mode === 'area' && points.length >= 3)));
+        finishBtn.classList.toggle('hidden', finished || !valid);
+        exportBtn.classList.toggle('hidden', !valid);
 
         if (!hasPts || (mode !== 'distance' && mode !== 'area')) {
-          resultBox.classList.remove('visible');
+          readout.classList.remove('visible');
           return;
         }
-        resultBox.classList.add('visible');
+        readout.classList.add('visible');
 
         if (mode === 'distance') {
           let total = 0;
           for (let i = 1; i < points.length; i++) total += distM(points[i - 1], points[i]);
-          resultTitle.textContent = drawingFinished ? 'Final Distance' : 'Distance';
-          resultPrimary.textContent = `${fmt(total)} m`;
-          resultGrid.innerHTML = `
-            <div><b>${fmt(total * 3.28084)}</b> ft</div>
-            <div><b>${fmt(total / 1000, 3)}</b> km</div>
-          `;
+          readoutKicker.textContent = finished ? 'Final Distance' : 'Distance';
+          readoutBig.textContent = `${fmt(total)} m`;
+          readoutGrid.innerHTML = `<div><b>${fmt(total * 3.28084)}</b> ft</div><div><b>${fmt(total / 1000, 3)}</b> km</div>`;
         } else if (points.length >= 3) {
           const m2 = areaM2(points);
           const acres = m2 / 4046.8564224;
           const sqft = m2 * 10.7639104;
-          const gaj = sqft / 9;
-          const bighaUP = m2 / 2529.285264; // Standard UP Pucca Bigha
-          resultTitle.textContent = drawingFinished ? 'Final Area' : 'Area';
-          resultPrimary.textContent = `${fmt(acres, 3)} Acres`;
-          resultGrid.innerHTML = `
+          readoutKicker.textContent = finished ? 'Final Area' : 'Area';
+          readoutBig.textContent = `${fmt(acres, 3)} Acres`;
+          readoutGrid.innerHTML = `
             <div><b>${fmt(m2, 1)}</b> m²</div>
             <div><b>${fmt(sqft, 0)}</b> sq.ft</div>
-            <div><b>${fmt(gaj, 1)}</b> Gaj</div>
-            <div><b>${fmt(bighaUP, 2)}</b> Bigha (UP)</div>
+            <div><b>${fmt(sqft / 9, 1)}</b> Gaj</div>
+            <div><b>${regionalUnit(m2)}</b></div>
           `;
         } else {
-          resultTitle.textContent = 'Area';
-          resultPrimary.textContent = 'Add more points';
-          resultGrid.innerHTML = `<div>${points.length} / 3 minimum corners</div>`;
+          readoutKicker.textContent = 'Area';
+          readoutBig.textContent = 'Add corners';
+          readoutGrid.innerHTML = `<div>${points.length} / 3 minimum</div>`;
         }
+      };
+
+      const parseKML = text => {
+        const xml = new DOMParser().parseFromString(text, 'text/xml');
+        const features = [];
+        const parseCoords = str => str.trim().split(/\s+/).map(c => c.split(',').slice(0, 2).map(Number)).filter(c => c.length === 2 && !isNaN(c[0]));
+        xml.querySelectorAll('Placemark').forEach(pm => {
+          pm.querySelectorAll('Polygon coordinates').forEach(c => {
+            const ring = parseCoords(c.textContent);
+            if (ring.length >= 3) features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } });
+          });
+          pm.querySelectorAll('LineString coordinates').forEach(c => {
+            const line = parseCoords(c.textContent);
+            if (line.length >= 2) features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } });
+          });
+        });
+        return { type: 'FeatureCollection', features };
       };
 
       const renderPins = () => {
         pinList.innerHTML = '';
         pins.forEach((p, idx) => {
-          const el = document.createElement('div');
-          el.className = 'pin-item';
-          const labelEl = document.createElement('span');
-          labelEl.textContent = `📍 ${p.label}`;
-          const deleteButton = document.createElement('button');
-          deleteButton.className = 'pin-del';
-          deleteButton.type = 'button';
-          deleteButton.title = 'Remove';
-          deleteButton.textContent = '✕';
-          el.append(labelEl, deleteButton);
-          el.addEventListener('click', e => {
-            if (e.target.closest('.pin-del')) {
-              p.marker.remove();
-              pins.splice(idx, 1);
-              renderPins();
+          const row = document.createElement('div');
+          row.className = 'pin-row';
+          row.innerHTML = `<span>${p.label}</span><button class="del-btn">✕</button>`;
+          row.addEventListener('click', e => {
+            if (e.target.classList.contains('del-btn')) {
+              p.marker.remove(); pins.splice(idx, 1); renderPins();
             } else {
               map.flyTo({ center: p.lngLat, zoom: Math.max(map.getZoom(), 17) });
               p.marker.togglePopup();
             }
           });
-          pinList.appendChild(el);
+          pinList.appendChild(row);
         });
       };
 
       map.on('load', async () => {
-        // Measurement layers (kept on top)
+        // KML/GeoJSON Overlay
+        map.addSource('user-overlay', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({ id: 'overlay-fill', type: 'fill', source: 'user-overlay', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#e11d48', 'fill-opacity': 0.14 } });
+        map.addLayer({ id: 'overlay-line', type: 'line', source: 'user-overlay', paint: { 'line-color': '#e11d48', 'line-width': 2.5 } });
+
+        // Measurement Layers (always top)
         map.addSource('measurement', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-        map.addLayer({ id: 'measurement-fill', type: 'fill', source: 'measurement', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#34d399', 'fill-opacity': 0.24 } });
-        map.addLayer({ id: 'measurement-line', type: 'line', source: 'measurement', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#6ee7b7', 'line-width': 3 } });
-        map.addLayer({ id: 'measurement-points', type: 'circle', source: 'measurement', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5.5, 'circle-color': '#fff', 'circle-stroke-color': '#10b981', 'circle-stroke-width': 2.5 } });
+        map.addLayer({ id: 'measure-fill', type: 'fill', source: 'measurement', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#111111', 'fill-opacity': 0.18 } });
+        map.addLayer({ id: 'measure-line', type: 'line', source: 'measurement', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#111111', 'line-width': 2.5 } });
+        map.addLayer({ id: 'measure-pts', type: 'circle', source: 'measurement', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#111111', 'circle-stroke-width': 2.5 } });
 
         try {
-          setStatus('Loading drone survey map…');
           const header = await archive.getHeader();
-          const metadata = await archive.getMetadata().catch(() => ({}));
-          const isVector = header.tileType === 1 || header.tileType === 'MVT';
-          const isRaster = [2, 3, 4, 5, 'PNG', 'JPEG', 'WEBP', 'AVIF'].includes(header.tileType);
-          if (!isVector && !isRaster) throw new Error('Unsupported PMTiles format.');
-
-          if (isVector) {
-            map.addSource('drone-survey', { type: 'vector', url: `pmtiles://${pmtilesUrl}` });
-            const layers = Array.isArray(metadata.vector_layers) ? metadata.vector_layers : [];
-            layers.forEach((l, i) => {
-              const id = `drone-${i}`;
-              map.addLayer({ id: `${id}-fill`, type: 'fill', source: 'drone-survey', 'source-layer': l.id, paint: { 'fill-color': '#34d399', 'fill-opacity': 0.5 } }, 'measurement-fill');
-              overlayLayers.push(`${id}-fill`);
-            });
-          } else {
-            rasterOverlay = true;
+          rasterOverlay = [2, 3, 4, 5, 'PNG', 'JPEG', 'WEBP', 'AVIF'].includes(header.tileType);
+          if (rasterOverlay) {
             map.addSource('drone-survey', { type: 'raster', url: `pmtiles://${pmtilesUrl}`, tileSize: 512 });
-            map.addLayer({ id: 'drone-raster', type: 'raster', source: 'drone-survey', paint: { 'raster-opacity': overlayOpacity } }, 'measurement-fill');
+            map.addLayer({ id: 'drone-raster', type: 'raster', source: 'drone-survey', paint: { 'raster-opacity': overlayOpacity } }, 'overlay-fill');
           }
-
           if (Number.isFinite(header.minLon) && header.minLon !== header.maxLon) {
             siteBounds = [[header.minLon, header.minLat], [header.maxLon, header.maxLat]];
-            map.fitBounds(siteBounds, { padding: window.innerWidth < 650 ? 40 : { top: 60, right: 60, bottom: 60, left: 380 }, maxZoom: 18, duration: 900 });
+            map.fitBounds(siteBounds, { padding: 70, maxZoom: 18, duration: 900 });
           } else if (Number.isFinite(header.centerLon)) {
-            map.flyTo({ center: [header.centerLon, header.centerLat], zoom: Math.min(header.centerZoom || 15, 18) });
+            map.flyTo({ center: [header.centerLon, header.centerLat], zoom: Math.min(header.centerZoom || 16, 18) });
           }
+          zoomText.textContent = `Z ${map.getZoom().toFixed(1)}`;
           hideStatus();
         } catch (err) {
-          setStatus(`Could not load demo_map.pmtiles: ${err.message}`, true);
+          setStatus(`Error: ${err.message}`, true);
         }
       });
 
-      // Live coordinates
-      map.on('mousemove', e => {
-        coordsBar.textContent = `Lat: ${e.lngLat.lat.toFixed(6)} , Lng: ${e.lngLat.lng.toFixed(6)}`;
-      });
+      map.on('mousemove', e => { coordsText.textContent = `LAT ${e.lngLat.lat.toFixed(5)} · LNG ${e.lngLat.lng.toFixed(5)}`; });
+      map.on('zoom', () => { zoomText.textContent = `Z ${map.getZoom().toFixed(1)}`; });
 
-      // Map Click Handler
       map.on('click', e => {
-        if (!mode || drawingFinished) return;
+        if (!mode || finished) return;
         if (mode === 'pin') {
-          const label = pinLabelInput.value.trim() || `Site Note #${pins.length + 1}`;
+          const label = pinInput.value.trim() || `Site Pin #${pins.length + 1}`;
           const lngLat = [e.lngLat.lng, e.lngLat.lat];
-          const popupContent = document.createElement('div');
-          const popupLabel = document.createElement('b');
-          popupLabel.textContent = label;
-          const popupCoordinates = document.createElement('span');
-          popupCoordinates.style.color = '#94a3b8';
-          popupCoordinates.style.fontSize = '11px';
-          popupCoordinates.textContent = `${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}`;
-          popupContent.append(popupLabel, document.createElement('br'), popupCoordinates);
-          const popup = new maplibregl.Popup({ offset: 25 }).setDOMContent(popupContent);
-          const marker = new maplibregl.Marker({ color: '#34d399' }).setLngLat(lngLat).setPopup(popup).addTo(map);
+          const gmaps = `https://www.google.com/maps?q=${e.lngLat.lat},${e.lngLat.lng}`;
+          const popup = new maplibregl.Popup({ offset: 25 }).setHTML(
+            `<b>${label}</b><br><span style="color:#6b7280;font-family:monospace;font-size:10px;">${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}</span><br><a class="popup-gmaps" href="${gmaps}" target="_blank" rel="noopener">OPEN IN GOOGLE MAPS ↗</a>`
+          );
+          const marker = new maplibregl.Marker({ color: '#111111' }).setLngLat(lngLat).setPopup(popup).addTo(map);
           marker.togglePopup();
           pins.push({ label, lngLat, marker });
-          pinLabelInput.value = '';
+          pinInput.value = '';
           renderPins();
           setMode(null);
           return;
         }
         points.push([e.lngLat.lng, e.lngLat.lat]);
-        updateMeasurement();
+        updateMeasure();
       });
 
-      // Button Events
-      distanceBtn.addEventListener('click', () => setMode(mode === 'distance' && !drawingFinished ? null : 'distance'));
-      areaBtn.addEventListener('click', () => setMode(mode === 'area' && !drawingFinished ? null : 'area'));
+      // Events
+      distBtn.addEventListener('click', () => setMode(mode === 'distance' && !finished ? null : 'distance'));
+      areaBtn.addEventListener('click', () => setMode(mode === 'area' && !finished ? null : 'area'));
       addPinBtn.addEventListener('click', () => setMode(mode === 'pin' ? null : 'pin'));
-      undoBtn.addEventListener('click', () => { points.pop(); updateMeasurement(); });
+      undoBtn.addEventListener('click', () => { points.pop(); updateMeasure(); });
       clearBtn.addEventListener('click', () => setMode(null));
+      unitSelect.addEventListener('change', updateMeasure);
       finishBtn.addEventListener('click', () => {
-        drawingFinished = true;
-        distanceBtn.classList.remove('active');
-        areaBtn.classList.remove('active');
+        finished = true;
+        distBtn.classList.remove('active'); areaBtn.classList.remove('active');
         map.getCanvas().style.cursor = '';
-        measureHint.textContent = 'Measurement saved. Tap Distance/Area for a new one, or Clear.';
-        updateMeasurement();
+        measureHint.textContent = 'Measurement locked. Export GeoJSON or start a new one.';
+        updateMeasure();
+      });
+      exportBtn.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(buildGeoJSON(), null, 2)], { type: 'application/geo+json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `survey-${mode || 'measurement'}.geojson`;
+        a.click();
       });
 
-      // Basemap Switcher
+      // Overlay Upload
+      const overlayInput = document.getElementById('overlayInput');
+      const overlayStatus = document.getElementById('overlayStatus');
+      overlayInput.addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const data = file.name.toLowerCase().endsWith('.kml') ? parseKML(text) : JSON.parse(text);
+          map.getSource('user-overlay').setData(data);
+          overlayStatus.innerHTML = `<div class="overlay-chip"><span>${file.name}</span><button class="del-btn" id="rmOverlay">✕</button></div>`;
+          document.getElementById('rmOverlay').onclick = () => {
+            map.getSource('user-overlay').setData({ type: 'FeatureCollection', features: [] });
+            overlayStatus.innerHTML = ''; overlayInput.value = '';
+          };
+        } catch {
+          overlayStatus.innerHTML = `<div class="hint" style="color:#e11d48;">Invalid KML or GeoJSON file.</div>`;
+        }
+      });
+
+      // Basemap & Opacity
+      const baseLightBtn = document.getElementById('baseLightBtn');
       const baseSatBtn = document.getElementById('baseSatBtn');
-      const baseStreetBtn = document.getElementById('baseStreetBtn');
+      baseLightBtn.addEventListener('click', () => {
+        map.setLayoutProperty('base-light', 'visibility', 'visible');
+        map.setLayoutProperty('base-sat', 'visibility', 'none');
+        baseLightBtn.classList.add('active'); baseSatBtn.classList.remove('active');
+      });
       baseSatBtn.addEventListener('click', () => {
-        map.setLayoutProperty('base-satellite', 'visibility', 'visible');
-        map.setLayoutProperty('base-street', 'visibility', 'none');
-        baseSatBtn.classList.add('active'); baseStreetBtn.classList.remove('active');
-      });
-      baseStreetBtn.addEventListener('click', () => {
-        map.setLayoutProperty('base-satellite', 'visibility', 'none');
-        map.setLayoutProperty('base-street', 'visibility', 'visible');
-        baseStreetBtn.classList.add('active'); baseSatBtn.classList.remove('active');
+        map.setLayoutProperty('base-light', 'visibility', 'none');
+        map.setLayoutProperty('base-sat', 'visibility', 'visible');
+        baseSatBtn.classList.add('active'); baseLightBtn.classList.remove('active');
       });
 
-      // Opacity Slider
-      const opacitySlider = document.getElementById('opacitySlider');
-      const opacityValue = document.getElementById('opacityValue');
-      opacitySlider.addEventListener('input', e => {
+      document.getElementById('opacitySlider').addEventListener('input', e => {
         overlayOpacity = Number(e.target.value) / 100;
-        opacityValue.textContent = `${e.target.value}%`;
+        document.getElementById('opacityVal').textContent = `${e.target.value}%`;
         if (rasterOverlay && map.getLayer('drone-raster')) map.setPaintProperty('drone-raster', 'raster-opacity', overlayOpacity);
-        overlayLayers.forEach(id => map.getLayer(id) && map.setPaintProperty(id, 'fill-opacity', overlayOpacity * 0.5));
       });
 
-      // Quick Actions
-      document.getElementById('recenterBtn').addEventListener('click', () => {
-        if (siteBounds) map.fitBounds(siteBounds, { padding: 50, maxZoom: 18, duration: 700 });
+      // Top Actions
+      tiltBtn.addEventListener('click', () => {
+        is3D = !is3D;
+        tiltBtn.classList.toggle('active', is3D);
+        map.easeTo({ pitch: is3D ? 55 : 0, bearing: is3D ? -20 : 0, duration: 650 });
+      });
+      document.getElementById('fitBtn').addEventListener('click', () => {
+        if (siteBounds) map.fitBounds(siteBounds, { padding: 70, maxZoom: 18, duration: 700 });
       });
       document.getElementById('printBtn').addEventListener('click', () => window.print());
       document.getElementById('shareBtn').addEventListener('click', () => {
-        const text = `Check out this interactive drone survey map: ${window.location.href}`;
+        const text = `View this interactive drone survey portal: ${window.location.href}`;
         window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
       });
     })();
